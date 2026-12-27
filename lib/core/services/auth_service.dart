@@ -5,10 +5,13 @@ import 'package:flutter/material.dart';
 import '../../models/app_user.dart';
 
 class AuthService {
-  final FirebaseAuth _auth = FirebaseAuth.instance;
-  // Modern GoogleSignIn initialization for v7+
+  final FirebaseAuth _auth;
+  AuthService({FirebaseFirestore? store, FirebaseAuth? auth})
+      : _firestore = store ?? FirebaseFirestore.instance,
+        _auth = auth ?? FirebaseAuth.instance;
+  // Use the singleton instance for GoogleSignIn v7.0.0+
   final GoogleSignIn _googleSignIn = GoogleSignIn.instance;
-  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+  final FirebaseFirestore _firestore;
 
   Stream<User?> get authStateChanges => _auth.authStateChanges();
 
@@ -24,7 +27,7 @@ class AuthService {
       return null;
     } catch (e) {
       debugPrint("Get User Profile Error: $e");
-      return null;
+      rethrow;
     }
   }
 
@@ -48,10 +51,10 @@ class AuthService {
         email: email,
         password: password,
       );
-      
+
       // Update display name
       await result.user?.updateDisplayName(name);
-      
+
       return result;
     } catch (e) {
       debugPrint("Sign Up Error: $e");
@@ -76,26 +79,91 @@ class AuthService {
 
   Future<UserCredential?> signInWithGoogle() async {
     try {
-      // In 7.x, authenticate() is the new way to trigger login UI
-      // but signIn() might still be available as an alias or in some versions.
-      // Based on the error, we'll try authenticate() or handle the missing accessToken.
-      
+      // Trigger the Google Authentication flow
+      // Note: In v7.x, authenticate() is the standard method for authentication
       final googleUser = await _googleSignIn.authenticate();
-      // googleUser is non-nullable in this context based on analysis errors
+
+      // Obtain the auth details from the request
+      // In v7.x, .authentication is a synchronous getter, not a Future
       final GoogleSignInAuthentication googleAuth = googleUser.authentication;
-      
-      // For Firebase, only the idToken is strictly required for authentication.
-      // The accessToken is optional and used for Google API access (not needed here).
+
+      // Create a new credential for Firebase
+      // For basic auth, only the idToken is required.
+      // accessToken is now managed via authorizationClient if needed.
       final AuthCredential credential = GoogleAuthProvider.credential(
         idToken: googleAuth.idToken,
-        accessToken: null, // Set to null as it's separate in v7+
       );
 
+      // Once signed in, return the UserCredential
       return await _auth.signInWithCredential(credential);
     } catch (e) {
       debugPrint("Google Sign In Error: $e");
       rethrow;
     }
+  }
+
+  Future<void> resetPassword(String email) =>
+      _auth.sendPasswordResetEmail(email: email.trim());
+
+  bool get usesPassword =>
+      currentUser?.providerData.any((p) => p.providerId == 'password') ?? false;
+
+  Future<void> deleteAccount() async {
+    final user = currentUser;
+    if (user == null) throw StateError('Sign in again.');
+    final uid = user.uid;
+    final profile = _firestore.collection('users').doc(uid);
+    final snapshot = await profile.get(const GetOptions(source: Source.server));
+    if (!snapshot.exists) {
+      throw StateError('Profile unavailable. Retry when online.');
+    }
+    if (snapshot.data()?['role'] == 'owner') {
+      for (final name in [
+        'advance_requests',
+        'payments',
+        'attendance',
+        'projects',
+        'workers'
+      ]) {
+        final query = _firestore
+            .collection(name)
+            .where('businessId', isEqualTo: uid)
+            .limit(400);
+        while (true) {
+          final docs =
+              (await query.get(const GetOptions(source: Source.server))).docs;
+          if (docs.isEmpty) break;
+          final batch = _firestore.batch();
+          for (final doc in docs) {
+            batch.delete(doc.reference);
+          }
+          await batch.commit();
+        }
+      }
+      await _firestore.collection('business').doc(uid).delete();
+    }
+    await profile.delete();
+    try {
+      await user.delete();
+    } catch (_) {
+      if (currentUser?.uid == uid) await profile.set(snapshot.data()!);
+      rethrow;
+    }
+  }
+
+  Future<void> verifyIdentity(String password) async {
+    final user = currentUser;
+    if (user == null) throw StateError('Sign in again.');
+    final AuthCredential credential;
+    if (usesPassword) {
+      credential =
+          EmailAuthProvider.credential(email: user.email!, password: password);
+    } else {
+      final account = await _googleSignIn.authenticate();
+      credential = GoogleAuthProvider.credential(
+          idToken: account.authentication.idToken);
+    }
+    await user.reauthenticateWithCredential(credential);
   }
 
   Future<void> signOut() async {

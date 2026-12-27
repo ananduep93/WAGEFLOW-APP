@@ -17,6 +17,8 @@ class AttendanceAdapter extends TypeAdapter<Attendance> {
       for (int i = 0; i < numOfFields; i++) reader.readByte(): reader.read(),
     };
     return Attendance(
+      businessId: fields[5] as String?,
+      projectId: fields[6] as String?,
       id: fields[0] as String,
       workerId: fields[1] as String,
       date: fields[2] as DateTime,
@@ -28,7 +30,7 @@ class AttendanceAdapter extends TypeAdapter<Attendance> {
   @override
   void write(BinaryWriter writer, Attendance obj) {
     writer
-      ..writeByte(5)
+      ..writeByte(7)
       ..writeByte(0)
       ..write(obj.id)
       ..writeByte(1)
@@ -38,7 +40,11 @@ class AttendanceAdapter extends TypeAdapter<Attendance> {
       ..writeByte(3)
       ..write(obj.status)
       ..writeByte(4)
-      ..write(obj.calculatedWage);
+      ..write(obj.calculatedWage)
+      ..writeByte(5)
+      ..write(obj.businessId)
+      ..writeByte(6)
+      ..write(obj.projectId);
   }
 
   @override

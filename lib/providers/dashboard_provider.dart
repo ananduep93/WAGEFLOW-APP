@@ -15,10 +15,10 @@ class OwnerStats {
   });
 }
 
-final ownerStatsCalculationProvider = Provider<OwnerStats>((ref) {
+final ownerStatsCalculationProvider = Provider.autoDispose<OwnerStats>((ref) {
   final attendance = ref.watch(allAttendanceStreamProvider).value ?? [];
   final payments = ref.watch(paymentsStreamProvider).value ?? [];
-  
+
   double earned = 0;
   double paid = 0;
   double today = 0;
@@ -28,8 +28,8 @@ final ownerStatsCalculationProvider = Provider<OwnerStats>((ref) {
   for (var a in attendance) {
     earned += a.calculatedWage;
     // Check if attendance is for today
-    if (a.date.year == todayStart.year && 
-        a.date.month == todayStart.month && 
+    if (a.date.year == todayStart.year &&
+        a.date.month == todayStart.month &&
         a.date.day == todayStart.day) {
       today += a.calculatedWage;
     }

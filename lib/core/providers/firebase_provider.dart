@@ -1,3 +1,4 @@
+import '../../features/auth/auth_provider.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../services/firebase_service.dart';
 import '../../models/worker.dart';
@@ -6,53 +7,70 @@ import '../../models/payment.dart';
 import '../../models/advance_request.dart';
 import '../../models/project.dart';
 
-final firebaseServiceProvider = Provider<FirebaseService>((ref) => FirebaseService());
+final firebaseServiceProvider = Provider<FirebaseService>((ref) {
+  ref.watch(authStateProvider.select((value) => value.value?.uid));
+  return FirebaseService();
+});
 
-final workersStreamProvider = StreamProvider<List<Worker>>((ref) {
+final workersStreamProvider = StreamProvider.autoDispose<List<Worker>>((ref) {
   return ref.watch(firebaseServiceProvider).getWorkers();
 });
 
-final allProjectsStreamProvider = StreamProvider<List<Project>>((ref) {
+final allProjectsStreamProvider =
+    StreamProvider.autoDispose<List<Project>>((ref) {
   return ref.watch(firebaseServiceProvider).getProjects();
 });
 
 // For workers to find their own record linked by email
-final myWorkerRecordProvider = StreamProvider<Worker?>((ref) {
-  return ref.watch(firebaseServiceProvider).getMyWorkerRecord();
+final myWorkerRecordsProvider = StreamProvider.autoDispose<List<Worker>>((ref) {
+  return ref.watch(firebaseServiceProvider).getMyWorkerRecords();
 });
 
-final paymentsStreamProvider = StreamProvider<List<Payment>>((ref) {
+final workerSiteNameProvider = StreamProvider.autoDispose
+    .family<String?, String>(
+        (ref, id) => ref.watch(firebaseServiceProvider).siteName(id));
+
+final paymentsStreamProvider = StreamProvider.autoDispose<List<Payment>>((ref) {
   return ref.watch(firebaseServiceProvider).getAllPaymentsForOwner();
 });
 
-final allPaymentsStreamProvider = StreamProvider<List<Payment>>((ref) {
+final allPaymentsStreamProvider =
+    StreamProvider.autoDispose<List<Payment>>((ref) {
   return ref.watch(firebaseServiceProvider).getAllPaymentsForOwner();
 });
 
-final attendanceStreamProvider = StreamProvider.family<List<Attendance>, String>((ref, workerId) {
+final attendanceStreamProvider = StreamProvider.autoDispose
+    .family<List<Attendance>, String>((ref, workerId) {
   return ref.watch(firebaseServiceProvider).getAttendanceForWorker(workerId);
 });
 
-final allAttendanceStreamProvider = StreamProvider<List<Attendance>>((ref) {
+final allAttendanceStreamProvider =
+    StreamProvider.autoDispose<List<Attendance>>((ref) {
   return ref.watch(firebaseServiceProvider).getAllAttendanceForOwner();
 });
 
-final paymentsForWorkerStreamProvider = StreamProvider.family<List<Payment>, String>((ref, workerId) {
+final paymentsForWorkerStreamProvider =
+    StreamProvider.autoDispose.family<List<Payment>, String>((ref, workerId) {
   return ref.watch(firebaseServiceProvider).getPaymentsForWorker(workerId);
 });
 
-final advanceRequestsForWorkerProvider = StreamProvider.family<List<AdvanceRequest>, String>((ref, workerId) {
-  return ref.watch(firebaseServiceProvider).getAdvanceRequestsForWorker(workerId);
+final advanceRequestsForWorkerProvider = StreamProvider.autoDispose
+    .family<List<AdvanceRequest>, String>((ref, workerId) {
+  return ref
+      .watch(firebaseServiceProvider)
+      .getAdvanceRequestsForWorker(workerId);
 });
 
-final ownerAdvanceRequestsProvider = StreamProvider<List<AdvanceRequest>>((ref) {
+final ownerAdvanceRequestsProvider =
+    StreamProvider.autoDispose<List<AdvanceRequest>>((ref) {
   return ref.watch(firebaseServiceProvider).getAdvanceRequestsForOwner();
 });
 
-final pendingAdvanceRequestsCountProvider = Provider<int>((ref) {
+final pendingAdvanceRequestsCountProvider = Provider.autoDispose<int>((ref) {
   final requestsAsync = ref.watch(ownerAdvanceRequestsProvider);
   return requestsAsync.maybeWhen(
-    data: (requests) => requests.where((r) => r.status == AdvanceStatus.pending).length,
+    data: (requests) =>
+        requests.where((r) => r.status == AdvanceStatus.pending).length,
     orElse: () => 0,
   );
 });

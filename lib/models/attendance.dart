@@ -35,7 +35,10 @@ class Attendance extends HiveObject {
   @HiveField(6)
   final String? projectId; // Link to Site
 
+  final bool needsReview;
+
   Attendance({
+    this.needsReview = false,
     required this.id,
     required this.workerId,
     required this.date,

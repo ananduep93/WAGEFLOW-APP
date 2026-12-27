@@ -3,14 +3,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../models/app_user.dart';
 import '../../core/constants/app_colors.dart';
 import '../auth/auth_provider.dart';
-import '../dashboard/dashboard_screen.dart';
 import '../../core/providers/profile_provider.dart';
 
 class RoleSelectionScreen extends ConsumerStatefulWidget {
   const RoleSelectionScreen({super.key});
 
   @override
-  ConsumerState<RoleSelectionScreen> createState() => _RoleSelectionScreenState();
+  ConsumerState<RoleSelectionScreen> createState() =>
+      _RoleSelectionScreenState();
 }
 
 class _RoleSelectionScreenState extends ConsumerState<RoleSelectionScreen> {
@@ -21,7 +21,7 @@ class _RoleSelectionScreenState extends ConsumerState<RoleSelectionScreen> {
     try {
       final authService = ref.read(authServiceProvider);
       final currentUser = authService.currentUser;
-      
+
       if (currentUser != null) {
         final appUser = AppUser(
           uid: currentUser.uid,
@@ -29,22 +29,18 @@ class _RoleSelectionScreenState extends ConsumerState<RoleSelectionScreen> {
           email: currentUser.email ?? '',
           role: role,
         );
-        
+
         await authService.createUserProfile(appUser);
-        
+
         // Refresh the profile provider to update the UI
         ref.invalidate(userProfileProvider);
-        
-        if (mounted) {
-          Navigator.of(context).pushReplacement(
-            MaterialPageRoute(builder: (context) => const DashboardScreen()),
-          );
-        }
       }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error saving role: $e'), backgroundColor: Colors.red),
+          SnackBar(
+              content: Text('Error saving role: $e'),
+              backgroundColor: Colors.red),
         );
       }
     } finally {
@@ -74,7 +70,6 @@ class _RoleSelectionScreenState extends ConsumerState<RoleSelectionScreen> {
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 48),
-              
               _buildRoleCard(
                 context,
                 title: 'Business Owner',
@@ -83,9 +78,7 @@ class _RoleSelectionScreenState extends ConsumerState<RoleSelectionScreen> {
                 color: AppColors.primary,
                 onTap: () => _selectRole(UserRole.owner),
               ),
-              
               const SizedBox(height: 20),
-              
               _buildRoleCard(
                 context,
                 title: 'Worker',
@@ -94,7 +87,6 @@ class _RoleSelectionScreenState extends ConsumerState<RoleSelectionScreen> {
                 color: Colors.orange,
                 onTap: () => _selectRole(UserRole.worker),
               ),
-              
               if (_isLoading)
                 const Padding(
                   padding: EdgeInsets.only(top: 32),
@@ -142,7 +134,8 @@ class _RoleSelectionScreenState extends ConsumerState<RoleSelectionScreen> {
                 children: [
                   Text(
                     title,
-                    style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+                    style: const TextStyle(
+                        fontSize: 20, fontWeight: FontWeight.bold),
                   ),
                   const SizedBox(height: 4),
                   Text(

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -11,20 +12,24 @@ import 'features/auth/auth_provider.dart';
 import 'core/providers/profile_provider.dart';
 import 'features/onboarding/role_selection_screen.dart';
 import 'models/worker.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 import 'firebase_options.dart';
 import 'models/attendance.dart';
 import 'models/payment.dart';
 
-Future<void> _initApp() async {
-  await Future.delayed(const Duration(milliseconds: 500));
+Future<void> initializeStorage() async {
   await Hive.initFlutter();
-  
-  if (!Hive.isAdapterRegistered(0)) Hive.registerAdapter(WorkerAdapter());
-  if (!Hive.isAdapterRegistered(1)) Hive.registerAdapter(AttendanceAdapter());
-  if (!Hive.isAdapterRegistered(2)) Hive.registerAdapter(AttendanceStatusAdapter());
-  if (!Hive.isAdapterRegistered(3)) Hive.registerAdapter(PaymentAdapter());
-  if (!Hive.isAdapterRegistered(4)) Hive.registerAdapter(PaymentMethodAdapter());
+  void register<T>(TypeAdapter<T> adapter) {
+    if (!Hive.isAdapterRegistered(adapter.typeId)) {
+      Hive.registerAdapter<T>(adapter);
+    }
+  }
 
+  register(WorkerAdapter());
+  register(AttendanceStatusAdapter());
+  register(AttendanceAdapter());
+  register(PaymentMethodAdapter());
+  register(PaymentAdapter());
   await Hive.openBox<Worker>('workers');
   await Hive.openBox<Attendance>('attendance');
   await Hive.openBox<Payment>('payments');
@@ -35,7 +40,19 @@ void main() async {
   await Firebase.initializeApp(
     options: DefaultFirebaseOptions.currentPlatform,
   );
-  
+
+  // Initialize GoogleSignIn singleton for v7.x (only on supported platforms)
+  if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+    // The Google Services plugin supplies the web client for this Android build.
+    await GoogleSignIn.instance.initialize();
+  } else if (kIsWeb || defaultTargetPlatform == TargetPlatform.iOS) {
+    await GoogleSignIn.instance.initialize(
+      serverClientId:
+          '764936692612-t9umq2equm7t3rbg8tm2ta8q3nmggquh.apps.googleusercontent.com',
+    );
+  }
+
+  await initializeStorage();
   runApp(
     const ProviderScope(
       child: WageFlowApp(),
@@ -51,21 +68,14 @@ class WageFlowApp extends ConsumerWidget {
     final authState = ref.watch(authStateProvider);
 
     return MaterialApp(
+      key: ValueKey(authState.value?.uid),
       title: 'WageFlow',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme,
       home: authState.when(
         data: (user) {
           if (user == null) {
-            return FutureBuilder(
-              future: _initApp(),
-              builder: (context, snapshot) {
-                if (snapshot.connectionState == ConnectionState.done) {
-                  return const LoginScreen();
-                }
-                return const SplashScreen();
-              },
-            );
+            return const LoginScreen();
           }
 
           // User is logged in, now check for profile/role
@@ -78,11 +88,22 @@ class WageFlowApp extends ConsumerWidget {
               return const DashboardScreen();
             },
             loading: () => const SplashScreen(),
-            error: (e, stack) => Scaffold(body: Center(child: Text('Profile Error: $e'))),
+            error: (e, stack) => Scaffold(
+                body: Center(
+                    child: Column(mainAxisSize: MainAxisSize.min, children: [
+              const Text('Could not load your profile.'),
+              TextButton(
+                  onPressed: () => ref.invalidate(userProfileProvider),
+                  child: const Text('Retry')),
+              TextButton(
+                  onPressed: () => ref.read(authServiceProvider).signOut(),
+                  child: const Text('Sign out')),
+            ]))),
           );
         },
         loading: () => const SplashScreen(),
-        error: (e, stack) => Scaffold(body: Center(child: Text('Auth Error: $e'))),
+        error: (e, stack) =>
+            Scaffold(body: Center(child: Text('Auth Error: $e'))),
       ),
     );
   }
@@ -115,7 +136,8 @@ class SplashScreen extends StatelessWidget {
             const SizedBox(height: 12),
             const CircularProgressIndicator(color: AppColors.primary),
             const SizedBox(height: 24),
-            const Text('Loading your workspace...', style: TextStyle(color: Colors.grey)),
+            const Text('Loading your workspace...',
+                style: TextStyle(color: Colors.grey)),
           ],
         ),
       ),

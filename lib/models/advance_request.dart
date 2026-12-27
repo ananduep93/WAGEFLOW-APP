@@ -1,4 +1,3 @@
-
 enum AdvanceStatus { pending, approved, rejected }
 
 class AdvanceRequest {
@@ -11,7 +10,10 @@ class AdvanceRequest {
   final AdvanceStatus status;
   final String? businessId;
 
+  final String? projectId;
+
   AdvanceRequest({
+    this.projectId,
     required this.id,
     required this.workerId,
     required this.workerName,
@@ -25,6 +27,7 @@ class AdvanceRequest {
   Map<String, dynamic> toMap() {
     return {
       'id': id,
+      'projectId': projectId,
       'workerId': workerId,
       'workerName': workerName,
       'amount': amount,
@@ -37,13 +40,15 @@ class AdvanceRequest {
 
   factory AdvanceRequest.fromMap(Map<String, dynamic> map) {
     return AdvanceRequest(
+      projectId: map['projectId'],
       id: map['id'] ?? '',
       workerId: map['workerId'] ?? '',
       workerName: map['workerName'] ?? 'Worker',
       amount: (map['amount'] ?? 0.0).toDouble(),
       date: DateTime.parse(map['date']),
       note: map['note'],
-      status: AdvanceStatus.values.firstWhere((e) => e.name == map['status'], orElse: () => AdvanceStatus.pending),
+      status: AdvanceStatus.values.firstWhere((e) => e.name == map['status'],
+          orElse: () => AdvanceStatus.pending),
       businessId: map['businessId'],
     );
   }

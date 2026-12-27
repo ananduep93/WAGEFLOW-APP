@@ -3,21 +3,28 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../../core/providers/firebase_provider.dart';
 import '../../models/advance_request.dart';
-import '../../models/payment.dart';
-import 'package:uuid/uuid.dart';
+import '../../core/payroll.dart';
 import '../../core/constants/app_colors.dart';
 
-class AdvanceRequestsScreen extends ConsumerWidget {
+class AdvanceRequestsScreen extends ConsumerStatefulWidget {
   const AdvanceRequestsScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<AdvanceRequestsScreen> createState() => _AdvanceRequestsState();
+}
+
+class _AdvanceRequestsState extends ConsumerState<AdvanceRequestsScreen> {
+  final _busy = <String>{};
+  @override
+  Widget build(BuildContext context) {
     final requestsAsync = ref.watch(ownerAdvanceRequestsProvider);
 
     return requestsAsync.when(
       data: (list) {
         if (list.isEmpty) {
-          return const Center(child: Text('No advance requests found.', style: TextStyle(color: Colors.grey)));
+          return const Center(
+              child: Text('No advance requests found.',
+                  style: TextStyle(color: Colors.grey)));
         }
 
         final sorted = [...list]..sort((a, b) => b.date.compareTo(a.date));
@@ -36,7 +43,8 @@ class AdvanceRequestsScreen extends ConsumerWidget {
     );
   }
 
-  Widget _buildRequestCard(BuildContext context, WidgetRef ref, AdvanceRequest r) {
+  Widget _buildRequestCard(
+      BuildContext context, WidgetRef ref, AdvanceRequest r) {
     Color statusColor = Colors.orange;
     if (r.status == AdvanceStatus.approved) statusColor = Colors.green;
     if (r.status == AdvanceStatus.rejected) statusColor = Colors.red;
@@ -52,20 +60,30 @@ class AdvanceRequestsScreen extends ConsumerWidget {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(r.workerName, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-                Text('₹${r.amount.toStringAsFixed(0)}', 
-                  style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: AppColors.primary)),
+                Expanded(
+                    child: Text(r.workerName,
+                        style: const TextStyle(
+                            fontSize: 18, fontWeight: FontWeight.bold))),
+                Text(money(r.amount),
+                    style: const TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.bold,
+                        color: AppColors.primary)),
               ],
             ),
             const SizedBox(height: 8),
-            Text(DateFormat('dd MMM yyyy, hh:mm a').format(r.date), style: const TextStyle(color: Colors.grey, fontSize: 12)),
+            Text(DateFormat('dd MMM yyyy, hh:mm a').format(r.date),
+                style: const TextStyle(color: Colors.grey, fontSize: 12)),
             if (r.note != null && r.note!.isNotEmpty) ...[
               const SizedBox(height: 12),
               Container(
                 width: double.infinity,
                 padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(color: Colors.grey.shade100, borderRadius: BorderRadius.circular(8)),
-                child: Text('Note: ${r.note}', style: const TextStyle(fontStyle: FontStyle.italic)),
+                decoration: BoxDecoration(
+                    color: Colors.grey.shade100,
+                    borderRadius: BorderRadius.circular(8)),
+                child: Text('Note: ${r.note}',
+                    style: const TextStyle(fontStyle: FontStyle.italic)),
               ),
             ],
             const SizedBox(height: 16),
@@ -74,16 +92,25 @@ class AdvanceRequestsScreen extends ConsumerWidget {
                 children: [
                   Expanded(
                     child: OutlinedButton(
-                      onPressed: () => _handleStatusUpdate(ref, r, AdvanceStatus.rejected),
-                      style: OutlinedButton.styleFrom(foregroundColor: Colors.red),
+                      onPressed: _busy.contains(r.id)
+                          ? null
+                          : () =>
+                              _handleStatusUpdate(r, AdvanceStatus.rejected),
+                      style:
+                          OutlinedButton.styleFrom(foregroundColor: Colors.red),
                       child: const Text('Reject'),
                     ),
                   ),
                   const SizedBox(width: 12),
                   Expanded(
                     child: ElevatedButton(
-                      onPressed: () => _handleStatusUpdate(ref, r, AdvanceStatus.approved),
-                      style: ElevatedButton.styleFrom(backgroundColor: Colors.green, foregroundColor: Colors.white),
+                      onPressed: _busy.contains(r.id)
+                          ? null
+                          : () =>
+                              _handleStatusUpdate(r, AdvanceStatus.approved),
+                      style: ElevatedButton.styleFrom(
+                          backgroundColor: Colors.green,
+                          foregroundColor: Colors.white),
                       child: const Text('Approve'),
                     ),
                   ),
@@ -100,7 +127,8 @@ class AdvanceRequestsScreen extends ConsumerWidget {
                 child: Center(
                   child: Text(
                     r.status.name.toUpperCase(),
-                    style: TextStyle(color: statusColor, fontWeight: FontWeight.bold),
+                    style: TextStyle(
+                        color: statusColor, fontWeight: FontWeight.bold),
                   ),
                 ),
               ),
@@ -110,22 +138,38 @@ class AdvanceRequestsScreen extends ConsumerWidget {
     );
   }
 
-  Future<void> _handleStatusUpdate(WidgetRef ref, AdvanceRequest request, AdvanceStatus status) async {
-    final service = ref.read(firebaseServiceProvider);
-    await service.updateAdvanceStatus(request.id, status);
-    
-    if (status == AdvanceStatus.approved) {
-      // Create an automatic payment record
-      final payment = Payment(
-        id: const Uuid().v4(),
-        workerId: request.workerId,
-        amount: request.amount,
-        date: DateTime.now(),
-        method: PaymentMethod.cash, // Default to cash for advances
-        note: 'Advance Approved: ${request.note ?? ""}',
-        businessId: request.businessId,
-      );
-      await service.addPayment(payment);
+  Future<void> _handleStatusUpdate(
+      AdvanceRequest request, AdvanceStatus status) async {
+    if (!_busy.add(request.id)) return;
+    setState(() {});
+    try {
+      if (status == AdvanceStatus.approved) {
+        final paid = await showDialog<bool>(
+            context: context,
+            builder: (ctx) => AlertDialog(
+                    title: const Text('Confirm cash payment'),
+                    content: Text(
+                        'Record ${money(request.amount)} paid in cash to ${request.workerName}? This records the handover and does not transfer funds.'),
+                    actions: [
+                      TextButton(
+                          onPressed: () => Navigator.pop(ctx, false),
+                          child: const Text('Cancel')),
+                      TextButton(
+                          onPressed: () => Navigator.pop(ctx, true),
+                          child: const Text('Confirm payment'))
+                    ]));
+        if (paid != true || !mounted) return;
+      }
+      await ref
+          .read(firebaseServiceProvider)
+          .updateAdvanceStatus(request.id, status);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Could not process advance. $e')));
+      }
+    } finally {
+      if (mounted) setState(() => _busy.remove(request.id));
     }
   }
 }

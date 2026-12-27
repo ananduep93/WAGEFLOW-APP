@@ -17,6 +17,8 @@ class PaymentAdapter extends TypeAdapter<Payment> {
       for (int i = 0; i < numOfFields; i++) reader.readByte(): reader.read(),
     };
     return Payment(
+      businessId: fields[6] as String?,
+      projectId: fields[7] as String?,
       id: fields[0] as String,
       workerId: fields[1] as String,
       amount: fields[2] as double,
@@ -29,7 +31,7 @@ class PaymentAdapter extends TypeAdapter<Payment> {
   @override
   void write(BinaryWriter writer, Payment obj) {
     writer
-      ..writeByte(6)
+      ..writeByte(8)
       ..writeByte(0)
       ..write(obj.id)
       ..writeByte(1)
@@ -41,7 +43,11 @@ class PaymentAdapter extends TypeAdapter<Payment> {
       ..writeByte(4)
       ..write(obj.method)
       ..writeByte(5)
-      ..write(obj.note);
+      ..write(obj.note)
+      ..writeByte(6)
+      ..write(obj.businessId)
+      ..writeByte(7)
+      ..write(obj.projectId);
   }
 
   @override

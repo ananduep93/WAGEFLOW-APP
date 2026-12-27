@@ -1,3 +1,4 @@
+import '../../core/payroll.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
@@ -6,7 +7,7 @@ import '../../models/project.dart';
 import '../../core/constants/app_colors.dart';
 import 'project_detail_screen.dart';
 
-final projectsStreamProvider = StreamProvider<List<Project>>((ref) {
+final projectsStreamProvider = StreamProvider.autoDispose<List<Project>>((ref) {
   return ref.watch(firebaseServiceProvider).getProjects();
 });
 
@@ -25,9 +26,11 @@ class ProjectListScreen extends ConsumerWidget {
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Icon(Icons.architecture, size: 80, color: Colors.grey.shade300),
+                  Icon(Icons.architecture,
+                      size: 80, color: Colors.grey.shade300),
                   const SizedBox(height: 16),
-                  const Text('No projects yet. Add your first site!', style: TextStyle(color: Colors.grey)),
+                  const Text('No projects yet. Add your first site!',
+                      style: TextStyle(color: Colors.grey)),
                 ],
               ),
             );
@@ -50,29 +53,39 @@ class ProjectListScreen extends ConsumerWidget {
                     backgroundColor: AppColors.primary.withValues(alpha: 0.1),
                     child: const Icon(Icons.business, color: AppColors.primary),
                   ),
-                  title: Text(project.name, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
+                  title: Text(project.name,
+                      style: const TextStyle(
+                          fontWeight: FontWeight.bold, fontSize: 18)),
                   subtitle: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       const SizedBox(height: 4),
                       Row(
                         children: [
-                          const Icon(Icons.location_on_outlined, size: 14, color: Colors.grey),
+                          const Icon(Icons.location_on_outlined,
+                              size: 14, color: Colors.grey),
                           const SizedBox(width: 4),
-                          Text(project.location, style: const TextStyle(color: Colors.grey)),
+                          Text(project.location,
+                              style: const TextStyle(color: Colors.grey)),
                         ],
                       ),
                       const SizedBox(height: 4),
                       if (project.contractAmount != null)
-                        Text('Contract: ₹${project.contractAmount}', style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.blue))
+                        Text('Contract: ₹${project.contractAmount}',
+                            style: const TextStyle(
+                                fontWeight: FontWeight.bold,
+                                color: Colors.blue))
                       else
-                        const Text('Budget not set', style: TextStyle(color: Colors.grey, fontSize: 12)),
+                        const Text('Budget not set',
+                            style: TextStyle(color: Colors.grey, fontSize: 12)),
                     ],
                   ),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () => Navigator.push(
                     context,
-                    MaterialPageRoute(builder: (context) => ProjectDetailScreen(project: project)),
+                    MaterialPageRoute(
+                        builder: (context) =>
+                            ProjectDetailScreen(project: project)),
                   ),
                 ),
               );
@@ -95,53 +108,88 @@ class ProjectListScreen extends ConsumerWidget {
     final locationController = TextEditingController();
     final amountController = TextEditingController();
 
+    String? error;
+    var saving = false;
+    final id = const Uuid().v4();
     showDialog(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Add New Site'),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: nameController,
-                decoration: const InputDecoration(labelText: 'Site Name', border: OutlineInputBorder()),
-              ),
-              const SizedBox(height: 16),
-              TextField(
-                controller: locationController,
-                decoration: const InputDecoration(labelText: 'Location', border: OutlineInputBorder()),
-              ),
-              const SizedBox(height: 16),
-              TextField(
-                controller: amountController,
-                decoration: const InputDecoration(labelText: 'Contract Amount (₹) (Optional)', border: OutlineInputBorder()),
-                keyboardType: TextInputType.number,
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
-          ElevatedButton(
-            onPressed: () async {
-              if (nameController.text.isNotEmpty) {
-                final project = Project(
-                  id: const Uuid().v4(),
-                  name: nameController.text.trim(),
-                  location: locationController.text.trim(),
-                  contractAmount: amountController.text.isNotEmpty ? double.tryParse(amountController.text) : null,
-                  businessId: '', // Set by service
-                  createdAt: DateTime.now(),
-                );
-                await ref.read(firebaseServiceProvider).addProject(project);
-                if (context.mounted) Navigator.pop(context);
-              }
-            },
-            child: const Text('Create Site'),
-          ),
-        ],
-      ),
+      builder: (context) => StatefulBuilder(
+          builder: (context, refresh) => AlertDialog(
+                title: const Text('Add New Site'),
+                content: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (error != null)
+                        Text(error!, style: const TextStyle(color: Colors.red)),
+                      TextField(
+                        controller: nameController,
+                        decoration: const InputDecoration(
+                            labelText: 'Site Name',
+                            border: OutlineInputBorder()),
+                      ),
+                      const SizedBox(height: 16),
+                      TextField(
+                        controller: locationController,
+                        decoration: const InputDecoration(
+                            labelText: 'Location',
+                            border: OutlineInputBorder()),
+                      ),
+                      const SizedBox(height: 16),
+                      TextField(
+                        controller: amountController,
+                        decoration: const InputDecoration(
+                            labelText: 'Contract Amount (₹) (Optional)',
+                            border: OutlineInputBorder()),
+                        keyboardType: TextInputType.number,
+                      ),
+                    ],
+                  ),
+                ),
+                actions: [
+                  TextButton(
+                      onPressed: () => Navigator.pop(context),
+                      child: const Text('Cancel')),
+                  ElevatedButton(
+                    onPressed: saving
+                        ? null
+                        : () async {
+                            if (saving) return;
+                            final raw = amountController.text.trim();
+                            final amount = positiveAmount(raw);
+                            if (nameController.text.trim().isEmpty ||
+                                (raw.isNotEmpty && amount == null)) {
+                              refresh(() => error =
+                                  'Enter a site name and a positive amount or leave it blank.');
+                              return;
+                            }
+                            refresh(() => saving = true);
+                            try {
+                              final project = Project(
+                                id: id,
+                                name: nameController.text.trim(),
+                                location: locationController.text.trim(),
+                                contractAmount: amount,
+                                businessId: '', // Set by service
+                                createdAt: DateTime.now(),
+                              );
+                              await ref
+                                  .read(firebaseServiceProvider)
+                                  .addProject(project);
+                              if (context.mounted) Navigator.pop(context);
+                            } catch (_) {
+                              if (context.mounted) {
+                                refresh(() {
+                                  saving = false;
+                                  error = 'Unable to save site.';
+                                });
+                              }
+                            }
+                          },
+                    child: const Text('Create Site'),
+                  ),
+                ],
+              )),
     );
   }
 }
