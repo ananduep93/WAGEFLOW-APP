@@ -1,3 +1,5 @@
+import '../../core/services/app_updates.dart';
+import '../../core/theme/flow_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -151,7 +153,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       builder: (context) => AlertDialog(
         title: const Text('Confirm Logout'),
         content: const Text(
-            'Are you sure you want to log out of your WageFlow account?'),
+            'Are you sure you want to log out of your Kooli account?'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
@@ -172,179 +174,76 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final userProfile = ref.watch(userProfileProvider);
-
-    return Scaffold(
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(24.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _buildProfileSection(userProfile),
-            const Divider(height: 48),
-
-            // Only show Business Profile if the user is an OWNER
-            userProfile.when(
-              data: (profile) => profile?.role == UserRole.owner
-                  ? _buildBusinessSection()
-                  : const SizedBox.shrink(),
-              loading: () => const SizedBox.shrink(),
-              error: (e, s) => const SizedBox.shrink(),
-            ),
-
-            const SizedBox(height: 24),
-            ListTile(
-              leading:
-                  const Icon(Icons.privacy_tip_outlined, color: Colors.blue),
-              title: const Text('Privacy Policy'),
-              trailing: const Icon(Icons.chevron_right, size: 18),
-              onTap: () {
-                HapticFeedback.lightImpact();
-                Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                        builder: (context) => const PrivacyPolicyScreen()));
-              },
-            ),
-            ListTile(
-              leading:
-                  const Icon(Icons.description_outlined, color: Colors.blue),
-              title: const Text('Terms of Service'),
-              trailing: const Icon(Icons.chevron_right, size: 18),
-              onTap: () {
-                HapticFeedback.lightImpact();
-                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-                    content: Text('Terms of Service coming soon.')));
-              },
-            ),
-            ListTile(
-              leading:
-                  const Icon(Icons.delete_forever_outlined, color: Colors.red),
-              title: const Text('Delete Account',
-                  style: TextStyle(color: Colors.red)),
-              trailing:
-                  const Icon(Icons.chevron_right, size: 18, color: Colors.red),
-              onTap: () {
-                HapticFeedback.mediumImpact();
-                _showDeleteAccountConfirmation();
-              },
-            ),
-            const SizedBox(height: 32),
-            SizedBox(
-              width: double.infinity,
-              child: OutlinedButton.icon(
-                onPressed: () {
-                  HapticFeedback.mediumImpact();
-                  _showLogoutConfirmation();
-                },
-                icon: const Icon(Icons.logout, color: Colors.red),
-                label:
-                    const Text('Logout', style: TextStyle(color: Colors.red)),
-                style: OutlinedButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(vertical: 16),
-                  side: const BorderSide(color: Colors.red),
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12)),
-                ),
-              ),
-            ),
-            const SizedBox(height: 40),
-            Center(
-              child: Text(
-                'WageFlow Pro v1.0.0',
-                style: TextStyle(color: Colors.grey.shade400, fontSize: 12),
-              ),
-            ),
-            const SizedBox(height: 24),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildProfileSection(AsyncValue<AppUser?> userProfile) {
-    return userProfile.when(
-      data: (user) => Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text('Your Profile',
-              style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
-          const SizedBox(height: 20),
-          _buildInfoRow(
-              Icons.person_outline, 'Name', user?.name ?? 'Loading...'),
-          const SizedBox(height: 12),
-          _buildInfoRow(
-              Icons.email_outlined, 'Email', user?.email ?? 'Loading...'),
-          const SizedBox(height: 12),
-          _buildInfoRow(Icons.badge_outlined, 'Role',
-              user?.role.name.toUpperCase() ?? 'Loading...'),
-        ],
-      ),
-      loading: () => const Center(child: CircularProgressIndicator()),
-      error: (e, s) => Text('Error loading profile: $e'),
-    );
-  }
-
-  Widget _buildBusinessSection() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Text('Business Settings',
-            style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
-        const SizedBox(height: 8),
-        const Text('This info appears on shared summaries.',
-            style: TextStyle(color: Colors.grey)),
-        const SizedBox(height: 24),
-        _buildTextField(
-            'Business Name', _businessNameController, Icons.business),
-        const SizedBox(height: 16),
-        _buildTextField(
-            'Business Address', _addressController, Icons.location_on_outlined,
-            maxLines: 2),
-        const SizedBox(height: 24),
-        SizedBox(
-          width: double.infinity,
-          child: ElevatedButton(
-            onPressed: _isSaving ? null : _saveProfile,
-            child: _isSaving
-                ? const CircularProgressIndicator()
-                : const Text('Update Business Info'),
-          ),
-        ),
+    final user = ref.watch(userProfileProvider).value;
+    if (user == null) return const Center(child: CircularProgressIndicator());
+    return ListView(padding: gutter, children: [
+      const PageIntro('Settings', ''),
+      FlowGroup([
+        FlowRow(
+            leading: FaceTile(user.name, size: 50, owner: true),
+            title: user.name,
+            subtitle: user.email,
+            trailing: Flag(user.role == UserRole.owner ? 'Owner' : 'Worker'))
+      ]),
+      if (user.role == UserRole.owner) ...[
+        const Section('Business details'),
+        Panel(
+            child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+              TextField(
+                  controller: _businessNameController,
+                  decoration: const InputDecoration(
+                      labelText: 'Business name',
+                      prefixIcon: Icon(Icons.business_outlined))),
+              gap,
+              TextField(
+                  controller: _addressController,
+                  maxLines: 2,
+                  decoration: const InputDecoration(
+                      labelText: 'Address',
+                      prefixIcon: Icon(Icons.location_on_outlined))),
+              gap,
+              ElevatedButton(
+                  onPressed: _isSaving ? null : _saveProfile,
+                  child: Text(_isSaving ? 'Saving…' : 'Save changes'))
+            ]))
       ],
-    );
-  }
-
-  Widget _buildInfoRow(IconData icon, String label, String value) {
-    return Row(
-      children: [
-        Icon(icon, color: Colors.grey, size: 20),
-        const SizedBox(width: 12),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(label,
-                style: const TextStyle(fontSize: 12, color: Colors.grey)),
-            Text(value,
-                style:
-                    const TextStyle(fontSize: 16, fontWeight: FontWeight.w500)),
-          ],
-        ),
-      ],
-    );
-  }
-
-  Widget _buildTextField(
-      String label, TextEditingController controller, IconData icon,
-      {int maxLines = 1}) {
-    return TextField(
-      controller: controller,
-      maxLines: maxLines,
-      decoration: InputDecoration(
-        labelText: label,
-        prefixIcon: Icon(icon),
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-      ),
-    );
+      const Section('App & account'),
+      FlowGroup([
+        if (UpdateGate.android)
+          FlowRow(
+              leading: const Glyph(Icons.system_update_rounded, tone: 1),
+              title: 'Check for updates',
+              subtitle: 'Automatic updates on unmetered networks',
+              onTap: () => UpdateGate.check(context)),
+        FlowRow(
+            leading: const Glyph(Icons.privacy_tip_outlined),
+            title: 'Privacy Policy',
+            subtitle: '',
+            onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                    builder: (_) => const PrivacyPolicyScreen()))),
+        const FlowRow(
+            leading: Glyph(Icons.description_outlined, tone: 1),
+            title: 'Terms of Service',
+            subtitle: 'Coming soon'),
+        FlowRow(
+            leading: const Glyph(Icons.logout, tone: 3),
+            title: 'Logout',
+            subtitle: '',
+            onTap: () {
+              HapticFeedback.lightImpact();
+              _showLogoutConfirmation();
+            })
+      ]),
+      gap,
+      TextButton.icon(
+          onPressed: _showDeleteAccountConfirmation,
+          style: TextButton.styleFrom(foregroundColor: rose),
+          icon: const Icon(Icons.delete_outline),
+          label: const Text('Delete account'))
+    ]);
   }
 }

@@ -1,3 +1,4 @@
+import '../../core/theme/flow_ui.dart';
 import '../../core/payroll.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -8,14 +9,16 @@ import 'package:uuid/uuid.dart';
 import '../../models/worker.dart';
 import '../../models/attendance.dart';
 import '../../models/payment.dart';
-import '../../core/constants/app_colors.dart';
 import '../../core/providers/firebase_provider.dart';
 import '../../core/services/pdf_service.dart';
 import '../../core/services/whatsapp_service.dart';
 
+enum WorkerAction { attendance, payment }
+
 class WorkerDetailScreen extends ConsumerStatefulWidget {
   final Worker worker;
-  const WorkerDetailScreen({super.key, required this.worker});
+  final WorkerAction? action;
+  const WorkerDetailScreen({super.key, required this.worker, this.action});
 
   @override
   ConsumerState<WorkerDetailScreen> createState() => _WorkerDetailScreenState();
@@ -25,6 +28,7 @@ class _WorkerDetailScreenState extends ConsumerState<WorkerDetailScreen>
     with SingleTickerProviderStateMixin {
   late TabController _tabController;
   late Worker _worker;
+  bool _opened = false;
   bool _marking = false;
   @override
   void dispose() {
@@ -46,7 +50,10 @@ class _WorkerDetailScreenState extends ConsumerState<WorkerDetailScreen>
   void initState() {
     super.initState();
     _worker = widget.worker;
-    _tabController = TabController(length: 2, vsync: this);
+    _tabController = TabController(
+        length: 2,
+        initialIndex: widget.action == WorkerAction.payment ? 1 : 0,
+        vsync: this);
     _tabController.addListener(() {
       setState(() {}); // Update FAB when tab changes
     });
@@ -73,9 +80,29 @@ class _WorkerDetailScreenState extends ConsumerState<WorkerDetailScreen>
       });
     }
 
+    if (!_opened &&
+        widget.action != null &&
+        !attendanceAsync.isLoading &&
+        !projectsAsync.isLoading &&
+        !paymentsAsync.isLoading) {
+      _opened = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
+        if (widget.action == WorkerAction.payment) {
+          _showAddPaymentDialog(context);
+        } else if (attendanceAsync.hasValue) {
+          _showMarkAttendanceDialog(context);
+        }
+      });
+    }
     return Scaffold(
       appBar: AppBar(
-        title: Text(_worker.name),
+        titleSpacing: 0,
+        title: Row(children: [
+          FaceTile(_worker.name, size: 36),
+          const SizedBox(width: 10),
+          Expanded(child: Text(_worker.name, overflow: TextOverflow.ellipsis))
+        ]),
         actions: [
           IconButton(
             onPressed: () =>
@@ -95,12 +122,10 @@ class _WorkerDetailScreenState extends ConsumerState<WorkerDetailScreen>
           TabBar(
             controller: _tabController,
             labelColor: AppColors.primary,
-            unselectedLabelColor: Colors.grey,
+            unselectedLabelColor: muted,
             tabs: const [
-              Tab(
-                  text: 'Attendance',
-                  icon: Icon(Icons.calendar_today_outlined)),
-              Tab(text: 'Payments', icon: Icon(Icons.payments_outlined)),
+              Tab(text: 'Attendance'),
+              Tab(text: 'Payments'),
             ],
           ),
           Expanded(
@@ -135,276 +160,224 @@ class _WorkerDetailScreenState extends ConsumerState<WorkerDetailScreen>
     );
   }
 
-  Widget _buildWorkerStats(List<Attendance>? attendance,
-      List<Payment>? payments, String? currentProjectName) {
-    // Filter attendance and payments to only count those belonging to THIS owner
-
-    double totalEarned = attendance
-            ?.where((a) => a.workerId == _worker.id)
-            .fold(0.0, (sum, item) => sum! + item.calculatedWage) ??
-        0.0;
-    double totalPaid = 0;
-    if (payments != null) {
-      for (var p in payments) {
-        if (p.workerId == _worker.id) {
-          totalPaid += p.amount;
-        }
-      }
-    }
-    double pending = totalEarned - totalPaid;
-
-    return Container(
-      padding: const EdgeInsets.all(20),
-      color: AppColors.primary.withValues(alpha: 0.05),
-      child: Column(
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: List.generate(5, (index) {
-              return IconButton(
-                onPressed: () async {
-                  try {
-                    await ref
-                        .read(firebaseServiceProvider)
-                        .updateWorkerRating(_worker.id, index + 1.0);
-                  } catch (_) {
-                    _message('Could not update rating.');
-                  }
-                },
-                icon: Icon(
-                  index < _worker.rating ? Icons.star : Icons.star_border,
-                  color: Colors.amber,
-                  size: 30,
-                ),
-              );
-            }),
-          ),
-          const SizedBox(height: 10),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceAround,
-            children: [
-              _buildStatItem('Earned', money(totalEarned), Colors.blue),
-              _buildStatItem('Paid', money(totalPaid), AppColors.paid),
-              _buildStatItem('Pending', money(pending), AppColors.pending),
-            ],
-          ),
-          if (_worker.projectId != null) ...[
-            const SizedBox(height: 12),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+  Widget _buildWorkerStats(
+      List<Attendance>? attendance, List<Payment>? payments, String? site) {
+    final totals =
+        WageTotals.forWorker(_worker, attendance ?? [], payments ?? []);
+    return Padding(
+        padding: const EdgeInsets.fromLTRB(18, 8, 18, 0),
+        child: Column(children: [
+          Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 18),
               decoration: BoxDecoration(
-                  color: Colors.blue.withValues(alpha: 0.1),
+                  color: AppColors.deep,
                   borderRadius: BorderRadius.circular(20)),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(Icons.architecture, size: 14, color: Colors.blue),
-                  const SizedBox(width: 6),
-                  Flexible(
-                      child: Text(
-                          'Assigned Site: ${currentProjectName ?? "..."}',
-                          style: const TextStyle(
-                              color: Colors.blue,
-                              fontWeight: FontWeight.bold,
-                              fontSize: 12))),
-                ],
-              ),
+              child: Row(children: [
+                for (final m in [
+                  ('Earned', totals.earned),
+                  ('Paid', totals.paid),
+                  (
+                    totals.balance < 0 ? 'Advance' : 'Pending',
+                    totals.balance.abs()
+                  )
+                ])
+                  Expanded(
+                      child: Column(children: [
+                    Text(m.$1, style: note(13, Colors.white70)),
+                    const SizedBox(height: 6),
+                    FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                            attendance == null || payments == null
+                                ? '—'
+                                : money(m.$2),
+                            style: face(20, color: mint)))
+                  ]))
+              ])),
+          Row(children: [
+            Expanded(
+                child: Text(site ?? '${money(_worker.wageRate)} / day',
+                    style: face(14), overflow: TextOverflow.ellipsis)),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: List.generate(5, (index) {
+                return IconButton(
+                  tooltip: 'Rate ${index + 1} stars',
+                  visualDensity: VisualDensity.compact,
+                  onPressed: () async {
+                    try {
+                      await ref
+                          .read(firebaseServiceProvider)
+                          .updateWorkerRating(_worker.id, index + 1.0);
+                    } catch (_) {
+                      _message('Could not update rating.');
+                    }
+                  },
+                  icon: Icon(
+                    index < _worker.rating ? Icons.star : Icons.star_border,
+                    color: const Color(0xffdf972f),
+                    size: 22,
+                  ),
+                );
+              }),
             ),
-          ],
-          const SizedBox(height: 16),
-          ElevatedButton.icon(
-            onPressed: () => _showAddPaymentDialog(context),
-            icon: const Icon(Icons.send_rounded, size: 18),
-            label: const Text('RECORD PAYMENT',
-                style:
-                    TextStyle(fontWeight: FontWeight.bold, letterSpacing: 1.1)),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.primary,
-              foregroundColor: Colors.white,
-              minimumSize: const Size(double.infinity, 45),
-              shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12)),
-              elevation: 0,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildStatItem(String label, String value, Color color) {
-    return Expanded(
-        child: FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Column(
-              children: [
-                Text(value,
-                    style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
-                        color: color)),
-                Text(label,
-                    style: const TextStyle(fontSize: 12, color: Colors.grey)),
-              ],
-            )));
+          ])
+        ]));
   }
 
   Widget _buildAttendanceTab(AsyncValue<List<Attendance>> attendanceAsync) {
     return attendanceAsync.when(
-      data: (attendanceList) {
-        final attendanceMap = {
-          for (var a in attendanceList)
-            DateTime(a.date.year, a.date.month, a.date.day): a
-        };
+        data: (attendanceList) {
+          final attendanceMap = {
+            for (var a in attendanceList)
+              DateTime(a.date.year, a.date.month, a.date.day): a
+          };
 
-        final review = attendanceList.where((a) => a.needsReview).toList();
-        return SingleChildScrollView(
-          child: Column(
-            children: [
-              if (review.isNotEmpty)
-                Text(
-                    'Conflicting records. Select and confirm attendance for ${review.map((a) => DateFormat("d MMM y").format(a.date)).join(", ")}.'),
-              TableCalendar(
-                firstDay: DateTime.utc(2020, 1, 1),
-                lastDay: DateTime.utc(2030, 12, 31),
-                focusedDay: _focusedDay,
-                calendarFormat: _calendarFormat,
-                availableCalendarFormats: const {CalendarFormat.month: "Month"},
-                selectedDayPredicate: (day) => isSameDay(_selectedDay, day),
-                onDaySelected: (selectedDay, focusedDay) {
-                  setState(() {
-                    _selectedDay = selectedDay;
-                    _focusedDay = focusedDay;
-                  });
-                },
-                calendarBuilders: CalendarBuilders(
-                  defaultBuilder: (context, day, focusedDay) {
-                    final normalizedDay =
-                        DateTime(day.year, day.month, day.day);
-                    if (attendanceMap.containsKey(normalizedDay)) {
-                      final status = attendanceMap[normalizedDay]!.status;
-                      Color color = Colors.green;
-                      if (status == AttendanceStatus.halfDay) {
-                        color = Colors.orange;
-                      }
-                      if (status == AttendanceStatus.absent) color = Colors.red;
-
-                      return Center(
-                        child: Container(
-                          width: 35,
-                          height: 35,
-                          decoration: BoxDecoration(
-                              color: color.withValues(alpha: 0.3),
-                              shape: BoxShape.circle),
-                          child: Center(child: Text(day.day.toString())),
-                        ),
-                      );
-                    }
-                    return null;
-                  },
-                ),
-              ),
-              const Padding(
-                padding: EdgeInsets.all(16),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    _LegendItem(color: Colors.green, label: 'Present'),
-                    SizedBox(width: 16),
-                    _LegendItem(color: Colors.orange, label: 'Half Day'),
-                    SizedBox(width: 16),
-                    _LegendItem(color: Colors.red, label: 'Absent'),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        );
-      },
-      loading: () => const Center(child: CircularProgressIndicator()),
-      error: (e, s) => Center(child: Text('Error: $e')),
-    );
+          final review = attendanceList.where((a) => a.needsReview).toList();
+          return SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 100),
+              child: Panel(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  child: Column(children: [
+                    if (review.isNotEmpty)
+                      Text(
+                          'Conflicting records. Select and confirm attendance for ${review.map((a) => DateFormat("d MMM y").format(a.date)).join(", ")}.'),
+                    TableCalendar<Attendance>(
+                      firstDay: DateTime.utc(2020, 1, 1),
+                      lastDay: DateTime.utc(2030, 12, 31),
+                      focusedDay: _focusedDay,
+                      calendarFormat: _calendarFormat,
+                      availableCalendarFormats: const {
+                        CalendarFormat.month: "Month"
+                      },
+                      selectedDayPredicate: (day) =>
+                          isSameDay(_selectedDay, day),
+                      onDaySelected: (selectedDay, focusedDay) {
+                        setState(() {
+                          _selectedDay = selectedDay;
+                          _focusedDay = focusedDay;
+                        });
+                      },
+                      rowHeight: 44,
+                      daysOfWeekHeight: 26,
+                      onPageChanged: (d) => _focusedDay = d,
+                      headerStyle: HeaderStyle(
+                          titleCentered: true,
+                          titleTextStyle: face(17),
+                          formatButtonVisible: false),
+                      calendarStyle: CalendarStyle(
+                          selectedDecoration: const BoxDecoration(
+                              shape: BoxShape.circle, color: teal),
+                          todayDecoration: const BoxDecoration(
+                              color: soft, shape: BoxShape.circle),
+                          todayTextStyle: face(15, color: teal)),
+                      calendarBuilders:
+                          CalendarBuilders(markerBuilder: (_, day, __) {
+                        final a = attendanceMap[dayOf(day)];
+                        if (a == null) return null;
+                        final color = switch (a.status) {
+                          AttendanceStatus.present => teal,
+                          AttendanceStatus.absent => rose,
+                          AttendanceStatus.halfDay => amber
+                        };
+                        return Positioned(
+                            bottom: 0,
+                            child: CircleAvatar(
+                                radius: 4,
+                                backgroundColor: Colors.white,
+                                child: CircleAvatar(
+                                    radius: 3, backgroundColor: color)));
+                      }),
+                    ),
+                    const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 16),
+                        child: Wrap(spacing: 14, runSpacing: 8, children: [
+                          _LegendItem(color: teal, label: 'Present'),
+                          _LegendItem(color: amber, label: 'Half day'),
+                          _LegendItem(color: rose, label: 'Absent')
+                        ]))
+                  ])));
+        },
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (e, _) => Center(child: Text('$e')));
   }
 
   Widget _buildPaymentsTab(AsyncValue<List<Payment>> paymentsAsync) {
     return paymentsAsync.when(
-      data: (payments) {
-        // Sort payments by date (newest first)
-        final sortedPayments = [...payments]
-          ..sort((a, b) => b.date.compareTo(a.date));
+        data: (payments) {
+          // Sort payments by date (newest first)
+          final sortedPayments = [...payments]
+            ..sort((a, b) => b.date.compareTo(a.date));
 
-        if (sortedPayments.isEmpty) {
-          return const Center(child: Text('No payments recorded yet.'));
-        }
-        return ListView.builder(
-          itemCount: sortedPayments.length,
-          itemBuilder: (context, index) {
-            final payment = sortedPayments[index];
-            return Dismissible(
-              key: Key(payment.id),
-              direction: DismissDirection.endToStart,
-              background: Container(
-                alignment: Alignment.centerRight,
-                padding: const EdgeInsets.symmetric(horizontal: 20),
-                color: Colors.red,
-                child: const Icon(Icons.delete, color: Colors.white),
-              ),
-              confirmDismiss: (direction) async {
-                final approved = payment.id.startsWith('advance_');
-                final confirmed = await showDialog<bool>(
-                    context: context,
-                    builder: (ctx) => AlertDialog(
-                            title: const Text('Delete payment?'),
-                            content: Text(approved
-                                ? 'Deleting this advance payment returns its request to pending.'
-                                : 'Remove this payment from the wage balance?'),
-                            actions: [
-                              TextButton(
-                                  onPressed: () => Navigator.pop(ctx, false),
-                                  child: const Text('Cancel')),
-                              TextButton(
-                                  onPressed: () => Navigator.pop(ctx, true),
-                                  child: const Text('Delete'))
-                            ]));
-                if (confirmed == true && mounted) {
-                  try {
-                    await ref
-                        .read(firebaseServiceProvider)
-                        .deletePayment(payment.id);
-                    _message('Payment deleted');
-                  } catch (e) {
-                    _message('Could not delete payment. $e');
-                  }
-                }
-                // Firestore removes the row when the transaction commits.
-                return false;
-              },
-              child: ListTile(
-                leading: const CircleAvatar(child: Icon(Icons.currency_rupee)),
-                title: Text(money(payment.amount),
-                    style: const TextStyle(fontWeight: FontWeight.bold)),
-                subtitle: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(DateFormat('dd MMM yyyy').format(payment.date)),
-                    if (payment.note != null && payment.note!.isNotEmpty)
-                      Text(payment.note!,
-                          style: TextStyle(
-                              fontSize: 12,
-                              color: Colors.blue.shade700,
-                              fontStyle: FontStyle.italic)),
-                  ],
-                ),
-                trailing: Text(payment.method.name.toUpperCase(),
-                    style: const TextStyle(fontSize: 10, color: Colors.grey)),
-              ),
-            );
-          },
-        );
-      },
-      loading: () => const Center(child: CircularProgressIndicator()),
-      error: (e, s) => Center(child: Text('Error: $e')),
-    );
+          if (sortedPayments.isEmpty) {
+            return const SingleChildScrollView(
+                padding: gutter,
+                child: EmptyPanel(Icons.payments_outlined, 'No payments yet',
+                    'Use the button below to record a payment.'));
+          }
+          return ListView.builder(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 110),
+              itemCount: sortedPayments.length,
+              itemBuilder: (context, index) {
+                final payment = sortedPayments[index];
+                return Dismissible(
+                    key: Key(payment.id),
+                    direction: DismissDirection.endToStart,
+                    background: Container(
+                      alignment: Alignment.centerRight,
+                      padding: const EdgeInsets.symmetric(horizontal: 20),
+                      color: Colors.red,
+                      child: const Icon(Icons.delete, color: Colors.white),
+                    ),
+                    confirmDismiss: (direction) async {
+                      final approved = payment.id.startsWith('advance_');
+                      final confirmed = await showDialog<bool>(
+                          context: context,
+                          builder: (ctx) => AlertDialog(
+                                  title: const Text('Delete payment?'),
+                                  content: Text(approved
+                                      ? 'Deleting this advance payment returns its request to pending.'
+                                      : 'Remove this payment from the wage balance?'),
+                                  actions: [
+                                    TextButton(
+                                        onPressed: () =>
+                                            Navigator.pop(ctx, false),
+                                        child: const Text('Cancel')),
+                                    TextButton(
+                                        onPressed: () =>
+                                            Navigator.pop(ctx, true),
+                                        child: const Text('Delete'))
+                                  ]));
+                      if (confirmed == true && mounted) {
+                        try {
+                          await ref
+                              .read(firebaseServiceProvider)
+                              .deletePayment(payment.id);
+                          _message('Payment deleted');
+                        } catch (e) {
+                          _message('Could not delete payment. $e');
+                        }
+                      }
+                      // Firestore removes the row when the transaction commits.
+                      return false;
+                    },
+                    child: Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: FlowGroup([
+                          FlowRow(
+                              leading: const Glyph(Icons.payments_outlined),
+                              title: money(payment.amount),
+                              subtitle: [
+                                DateFormat('d MMM y').format(payment.date),
+                                if (payment.note?.isNotEmpty == true)
+                                  payment.note!
+                              ].join(' · '),
+                              trailing: Flag(payment.method.name.toUpperCase()))
+                        ])));
+              });
+        },
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (e, _) => Center(child: Text('$e')));
   }
 
   void _showMarkAttendanceDialog(BuildContext context) {
@@ -430,11 +403,13 @@ class _WorkerDetailScreenState extends ConsumerState<WorkerDetailScreen>
           children: [
             projectsAsync.when(
               data: (projects) => DropdownButtonFormField<String>(
+                isExpanded: true,
                 initialValue: projects.any((p) => p.id == selectedProjectId)
                     ? selectedProjectId
                     : null,
                 decoration: const InputDecoration(
-                    labelText: 'Select Site', border: OutlineInputBorder()),
+                  labelText: 'Select Site',
+                ),
                 items: projects
                     .map((p) =>
                         DropdownMenuItem(value: p.id, child: Text(p.name)))
@@ -455,19 +430,19 @@ class _WorkerDetailScreenState extends ConsumerState<WorkerDetailScreen>
             ),
             const SizedBox(height: 8),
             ListTile(
-              leading: const Icon(Icons.check_circle, color: Colors.green),
+              leading: const Icon(Icons.check_circle, color: teal),
               title: const Text('Full Day (Present)'),
               onTap: () => _markAttendance(
                   AttendanceStatus.present, selectedProjectId, notifyWhatsApp),
             ),
             ListTile(
-              leading: const Icon(Icons.timelapse, color: Colors.orange),
+              leading: const Icon(Icons.timelapse, color: amber),
               title: const Text('Half Day'),
               onTap: () => _markAttendance(
                   AttendanceStatus.halfDay, selectedProjectId, notifyWhatsApp),
             ),
             ListTile(
-              leading: const Icon(Icons.cancel, color: Colors.red),
+              leading: const Icon(Icons.cancel, color: rose),
               title: const Text('Absent'),
               onTap: () => _markAttendance(
                   AttendanceStatus.absent, selectedProjectId, notifyWhatsApp),
@@ -537,11 +512,13 @@ class _WorkerDetailScreenState extends ConsumerState<WorkerDetailScreen>
             children: [
               projectsAsync.when(
                 data: (projects) => DropdownButtonFormField<String>(
+                  isExpanded: true,
                   initialValue: projects.any((p) => p.id == selectedProjectId)
                       ? selectedProjectId
                       : null,
                   decoration: const InputDecoration(
-                      labelText: 'Select Site', border: OutlineInputBorder()),
+                    labelText: 'Select Site',
+                  ),
                   items: projects
                       .map((p) =>
                           DropdownMenuItem(value: p.id, child: Text(p.name)))
@@ -564,13 +541,11 @@ class _WorkerDetailScreenState extends ConsumerState<WorkerDetailScreen>
                       isSaving ? null : (v) => setState(() => method = v!)),
               const SizedBox(height: 16),
               if (paymentError != null)
-                Text(paymentError!, style: const TextStyle(color: Colors.red)),
+                Text(paymentError!, style: const TextStyle(color: rose)),
               TextField(
                 controller: amountController,
                 decoration: const InputDecoration(
-                    labelText: 'Amount (₹)',
-                    border: OutlineInputBorder(),
-                    prefixText: '₹'),
+                    labelText: 'Amount (₹)', prefixText: '₹'),
                 keyboardType: TextInputType.number,
                 enabled: !isSaving,
               ),
@@ -579,7 +554,6 @@ class _WorkerDetailScreenState extends ConsumerState<WorkerDetailScreen>
                 controller: noteController,
                 decoration: const InputDecoration(
                     labelText: 'Message to worker (Optional)',
-                    border: OutlineInputBorder(),
                     hintText: 'e.g. Weekly wage, Bonus'),
                 maxLines: 2,
                 enabled: !isSaving,
@@ -697,19 +671,20 @@ class _WorkerDetailScreenState extends ConsumerState<WorkerDetailScreen>
             mainAxisSize: MainAxisSize.min,
             children: [
               if (workerError != null)
-                Text(workerError!, style: const TextStyle(color: Colors.red)),
+                Text(workerError!, style: const TextStyle(color: rose)),
               TextField(
                 controller: nameController,
                 decoration: const InputDecoration(
-                    labelText: 'Name', border: OutlineInputBorder()),
+                  labelText: 'Name',
+                ),
                 enabled: !isSaving,
               ),
               const SizedBox(height: 16),
               TextField(
                 controller: phoneController,
                 decoration: const InputDecoration(
-                    labelText: 'Phone (Optional)',
-                    border: OutlineInputBorder()),
+                  labelText: 'Phone (Optional)',
+                ),
                 keyboardType: TextInputType.phone,
                 enabled: !isSaving,
               ),
@@ -717,7 +692,8 @@ class _WorkerDetailScreenState extends ConsumerState<WorkerDetailScreen>
               TextField(
                 controller: wageController,
                 decoration: const InputDecoration(
-                    labelText: 'Daily Wage (₹)', border: OutlineInputBorder()),
+                  labelText: 'Daily Wage (₹)',
+                ),
                 keyboardType: TextInputType.number,
                 enabled: !isSaving,
               ),
@@ -809,13 +785,14 @@ class _LegendItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Row(
+      mainAxisSize: MainAxisSize.min,
       children: [
         Container(
-            width: 12,
-            height: 12,
+            width: 8,
+            height: 8,
             decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
         const SizedBox(width: 4),
-        Text(label, style: const TextStyle(fontSize: 10)),
+        Text(label, style: const TextStyle(fontSize: 12)),
       ],
     );
   }

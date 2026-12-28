@@ -1,6 +1,5 @@
+import '../../core/theme/flow_ui.dart';
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
-import '../../core/constants/app_colors.dart';
 
 class PrivacyPolicyScreen extends StatelessWidget {
   const PrivacyPolicyScreen({super.key});
@@ -14,19 +13,13 @@ class PrivacyPolicyScreen extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              'WageFlow Pro Privacy Policy',
-              style: GoogleFonts.outfit(
-                  fontSize: 24,
-                  fontWeight: FontWeight.bold,
-                  color: AppColors.primary),
-            ),
+            Text('Kooli Privacy Policy', style: face(24, color: teal)),
             const SizedBox(height: 8),
             const Text('Effective Date: April 30, 2026',
-                style: TextStyle(color: Colors.grey)),
+                style: TextStyle(color: muted)),
             const Divider(height: 32),
             _buildSection('1. Introduction',
-                'WageFlow Pro ("we", "us", or "our") is committed to protecting your privacy. This Privacy Policy explains how we collect, use, and safeguard your information when you use our mobile application.'),
+                'Kooli ("we", "us", or "our") is committed to protecting your privacy. This Privacy Policy explains how we collect, use, and safeguard your information when you use our mobile application.'),
             _buildSection(
                 '2. Information We Collect',
                 'We collect personal information that you provide to us, including:\n'
@@ -49,7 +42,7 @@ class PrivacyPolicyScreen extends StatelessWidget {
             const SizedBox(height: 40),
             Center(
               child: Text(
-                '© 2026 WageFlow Pro. All rights reserved.',
+                '© 2026 Kooli. All rights reserved.',
                 style: TextStyle(color: Colors.grey.shade400, fontSize: 12),
               ),
             ),
@@ -62,8 +55,9 @@ class PrivacyPolicyScreen extends StatelessWidget {
 
   Widget _buildSection(String title, String content) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 24),
-      child: Column(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: Panel(
+          child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(title,
@@ -71,10 +65,9 @@ class PrivacyPolicyScreen extends StatelessWidget {
                   const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
           const SizedBox(height: 8),
           Text(content,
-              style: const TextStyle(
-                  fontSize: 14, color: Colors.black87, height: 1.5)),
+              style: const TextStyle(fontSize: 14, color: ink, height: 1.5)),
         ],
-      ),
+      )),
     );
   }
 }

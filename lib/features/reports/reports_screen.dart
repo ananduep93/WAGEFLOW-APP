@@ -1,3 +1,4 @@
+import '../../core/theme/flow_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/providers/firebase_provider.dart';
@@ -21,32 +22,48 @@ class ReportsScreen extends ConsumerWidget {
                 : workers.requireValue.isEmpty
                     ? const Center(
                         child: Text('Add workers to create a report.'))
-                    : ListView(padding: const EdgeInsets.all(16), children: [
+                    : ListView(padding: gutter, children: [
+                        const PageIntro(
+                            'Export PDF', 'Select a report to share or print.'),
                         if (days.requireValue.any((a) => a.needsReview))
-                          const Text(
-                              'Check conflicting attendance in worker details before finalizing wages.'),
+                          Text(
+                              'Check conflicting attendance in worker details before finalizing wages.',
+                              style: note(14, amber)),
                         for (final report in BusinessReport.values)
-                          Card(
-                              child: ListTile(
-                                  title: Text(report.label),
-                                  subtitle: Text(report.description),
-                                  trailing: const Icon(Icons.picture_as_pdf),
-                                  onTap: () async {
-                                    try {
-                                      await PdfService.businessReport(
-                                          report,
-                                          workers.requireValue,
-                                          days.requireValue,
-                                          paid.requireValue);
-                                    } catch (_) {
-                                      if (context.mounted) {
-                                        ScaffoldMessenger.of(context)
-                                            .showSnackBar(const SnackBar(
-                                                content: Text(
-                                                    'Could not create PDF.')));
+                          Padding(
+                              padding: const EdgeInsets.only(bottom: 12),
+                              child: FlowGroup([
+                                FlowRow(
+                                    leading: Glyph(
+                                        [
+                                          Icons.fact_check_outlined,
+                                          Icons.calendar_month_outlined,
+                                          Icons.account_balance_wallet_outlined
+                                        ][report.index],
+                                        tone: report.index),
+                                    title: report.label,
+                                    subtitle: report.description,
+                                    trailing: const Icon(
+                                        Icons.ios_share_rounded,
+                                        size: 21,
+                                        color: teal),
+                                    onTap: () async {
+                                      try {
+                                        await PdfService.businessReport(
+                                            report,
+                                            workers.requireValue,
+                                            days.requireValue,
+                                            paid.requireValue);
+                                      } catch (_) {
+                                        if (context.mounted) {
+                                          ScaffoldMessenger.of(context)
+                                              .showSnackBar(const SnackBar(
+                                                  content: Text(
+                                                      'Could not create PDF.')));
+                                        }
                                       }
-                                    }
-                                  }))
+                                    })
+                              ]))
                       ]));
   }
 }

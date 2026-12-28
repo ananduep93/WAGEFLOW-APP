@@ -1,11 +1,11 @@
 {
-    "name": "wageflow",
-    "short_name": "wageflow",
+    "name": "Kooli",
+    "short_name": "Kooli",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#F5F8F7",
+    "theme_color": "#006356",
+    "description": "Manage attendance, daily wages and payments.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

@@ -58,7 +58,7 @@ class PdfService {
     final period = monthly ? DateFormat('MMMM yyyy').format(now) : 'All dates';
     pdf.addPage(pw.MultiPage(
         build: (_) => [
-              pw.Header(level: 0, child: pw.Text('WageFlow - ${type.label}')),
+              pw.Header(level: 0, child: pw.Text('Kooli - ${type.label}')),
               pw.Text('$period | Amounts in INR'),
               if (days.any((a) => a.needsReview))
                 pw.Text('Provisional - conflicting attendance needs review.'),
@@ -105,7 +105,7 @@ class PdfService {
       pw.MultiPage(
         build: (context) => [
           pw.Header(
-              level: 0, child: pw.Text('WageFlow Pro - Worker Statement')),
+              level: 0, child: pw.Text('Kooli - Worker Statement')),
           pw.SizedBox(height: 20),
           pw.Text('Worker Name: ${worker.name}'),
           pw.Text('Phone: ${worker.phone ?? '-'}'),

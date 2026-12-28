@@ -1,7 +1,7 @@
+import '../../core/theme/flow_ui.dart';
 import '../../core/payroll.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../core/constants/app_colors.dart';
 import '../../core/providers/firebase_provider.dart';
 import '../../models/worker.dart';
 import '../../models/attendance.dart';
@@ -18,6 +18,7 @@ class WorkerDashboard extends ConsumerStatefulWidget {
 
 class _WorkerDashboardState extends ConsumerState<WorkerDashboard> {
   String? selectedWorkerId;
+  int tab = 0;
   Widget _choose(List<Worker> workers) => DropdownButtonFormField<String>(
       decoration: const InputDecoration(labelText: 'Choose employer record'),
       initialValue: workers.any((w) => w.id == selectedWorkerId)
@@ -35,74 +36,153 @@ class _WorkerDashboardState extends ConsumerState<WorkerDashboard> {
   Widget build(BuildContext context) {
     final workerAsync = ref.watch(myWorkerRecordsProvider);
     return workerAsync.when(
-      data: (workers) {
-        if (workers.isEmpty) return _buildNotLinkedState();
-        if (workers.length > 1 &&
-            !workers.any((w) => w.id == selectedWorkerId)) {
-          return Padding(
-              padding: const EdgeInsets.all(20), child: _choose(workers));
-        }
-        final worker = workers.length == 1
-            ? workers.first
-            : workers.firstWhere((w) => w.id == selectedWorkerId);
-        final attendanceAsync = ref.watch(attendanceStreamProvider(worker.id));
-        final paymentsAsync =
-            ref.watch(paymentsForWorkerStreamProvider(worker.id));
+        data: (workers) {
+          if (workers.isEmpty) {
+            return const SingleChildScrollView(
+                padding: gutter,
+                child: EmptyPanel(Icons.link_off, 'Account not linked',
+                    'Ask your employer to add you using your email address to see attendance and wages.'));
+          }
+          if (workers.length > 1 &&
+              !workers.any((w) => w.id == selectedWorkerId)) {
+            return Padding(
+                padding: const EdgeInsets.all(20), child: _choose(workers));
+          }
+          final worker = workers.length == 1
+              ? workers.first
+              : workers.firstWhere((w) => w.id == selectedWorkerId);
+          final attendanceAsync =
+              ref.watch(attendanceStreamProvider(worker.id));
+          final paymentsAsync =
+              ref.watch(paymentsForWorkerStreamProvider(worker.id));
 
-        return SingleChildScrollView(
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (workers.length > 1) ...[
-                _choose(workers),
-                const SizedBox(height: 16)
-              ],
-              if (attendanceAsync.hasError || paymentsAsync.hasError)
-                const Text('Could not load wage totals.')
-              else if (!attendanceAsync.hasValue || !paymentsAsync.hasValue)
-                const LinearProgressIndicator()
-              else
-                _buildWorkerSummary(context, ref, worker,
-                    attendanceAsync.requireValue, paymentsAsync.requireValue),
-              if (attendanceAsync.value?.any((a) => a.needsReview) == true)
-                const Text(
-                    'Provisional figures. Ask your employer to check duplicate attendance.'),
-              const SizedBox(height: 32),
-              const Text('Attendance history',
-                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-              const SizedBox(height: 16),
-              _buildAttendanceList(attendanceAsync),
-              const SizedBox(height: 32),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const Expanded(
-                      child: Text('Advance Requests',
-                          style: TextStyle(
-                              fontSize: 20, fontWeight: FontWeight.bold))),
-                  TextButton.icon(
-                    onPressed: () =>
-                        _showRequestAdvanceDialog(context, ref, worker),
-                    icon: const Icon(Icons.add, size: 18),
-                    label: const Text('Request New'),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              _buildAdvanceRequestsList(ref, worker.id),
-              const SizedBox(height: 32),
-              const Text('Payment history',
-                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-              const SizedBox(height: 12),
-              _buildPaymentsList(paymentsAsync),
-            ],
-          ),
-        );
-      },
-      loading: () => const Center(child: CircularProgressIndicator()),
-      error: (e, s) => Center(child: Text('Error: $e')),
-    );
+          final requests =
+              ref.watch(advanceRequestsForWorkerProvider(worker.id));
+          final days = [...?attendanceAsync.value]
+            ..sort((a, b) => b.date.compareTo(a.date));
+          final paid = [...?paymentsAsync.value]
+            ..sort((a, b) => b.date.compareTo(a.date));
+          final advances = [...?requests.value]
+            ..sort((a, b) => b.date.compareTo(a.date));
+          final stream = [attendanceAsync, paymentsAsync, requests][tab];
+          final count = [days.length, paid.length, advances.length][tab];
+          final date = DateFormat('d MMM y');
+          return ListView.builder(
+              padding: gutter,
+              itemCount: count + 1,
+              itemBuilder: (context, i) {
+                if (i == 0) {
+                  return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (workers.length > 1) ...[_choose(workers), gap],
+                        if (attendanceAsync.hasError || paymentsAsync.hasError)
+                          const Text('Could not load wage totals.')
+                        else if (!attendanceAsync.hasValue ||
+                            !paymentsAsync.hasValue)
+                          const LinearProgressIndicator()
+                        else
+                          _buildWorkerSummary(context, ref, worker, days, paid),
+                        if (days.any((a) => a.needsReview))
+                          const Text(
+                              'Provisional figures. Ask your employer to check duplicate attendance.'),
+                        Section('History',
+                            action: TextButton.icon(
+                                onPressed: () => _showRequestAdvanceDialog(
+                                    context, ref, worker),
+                                icon: const Icon(Icons.add_circle_outline,
+                                    size: 18),
+                                label: const Text('Request advance'))),
+                        Container(
+                            padding: const EdgeInsets.all(4),
+                            decoration: BoxDecoration(
+                                color: line,
+                                borderRadius: BorderRadius.circular(15)),
+                            child: Row(children: [
+                              for (final (index, label) in [
+                                'Attendance',
+                                'Payments',
+                                'Advances'
+                              ].indexed)
+                                Expanded(
+                                    child: InkWell(
+                                        onTap: () =>
+                                            setState(() => tab = index),
+                                        child: Container(
+                                            padding: const EdgeInsets.symmetric(
+                                                horizontal: 4, vertical: 12),
+                                            decoration: BoxDecoration(
+                                                color: tab == index
+                                                    ? Colors.white
+                                                    : null,
+                                                borderRadius:
+                                                    BorderRadius.circular(12)),
+                                            child: Center(
+                                                child: FittedBox(
+                                                    fit: BoxFit.scaleDown,
+                                                    child: Text(label,
+                                                        style:
+                                                            face(14, color: tab == index ? teal : muted)))))))
+                            ])),
+                        gap,
+                        if (stream.hasError)
+                          const Text('Unable to load history.')
+                        else if (stream.isLoading)
+                          const LinearProgressIndicator()
+                        else if (count == 0)
+                          const EmptyPanel(Icons.history, 'No records yet',
+                              'New entries will appear here.')
+                      ]);
+                }
+                final j = i - 1;
+                Widget row;
+                if (tab == 0) {
+                  final a = days[j];
+                  final (label, color) = switch (a.status) {
+                    AttendanceStatus.present => ('Present', teal),
+                    AttendanceStatus.halfDay => ('Half day', amber),
+                    AttendanceStatus.absent => ('Absent', rose)
+                  };
+                  row = FlowRow(
+                      leading: const Glyph(Icons.calendar_today_outlined),
+                      title: date.format(a.date),
+                      subtitle: 'Wage · ${money(a.calculatedWage)}',
+                      trailing: Flag(label, color: color));
+                } else if (tab == 1) {
+                  final p = paid[j];
+                  row = FlowRow(
+                      leading: const Glyph(
+                          Icons.account_balance_wallet_outlined,
+                          tone: 1),
+                      title: money(p.amount),
+                      subtitle: [
+                        date.format(p.date.toLocal()),
+                        if (p.note?.isNotEmpty == true) p.note!
+                      ].join(' · '),
+                      trailing: Flag(p.method.name.toUpperCase()));
+                } else {
+                  final r = advances[j];
+                  row = FlowRow(
+                      leading: const Glyph(Icons.payments_outlined, tone: 2),
+                      title: money(r.amount),
+                      subtitle: [
+                        date.format(r.date.toLocal()),
+                        if (r.note?.isNotEmpty == true) r.note!
+                      ].join(' · '),
+                      trailing: Flag(r.status.name.toUpperCase(),
+                          color: switch (r.status) {
+                            AdvanceStatus.pending => amber,
+                            AdvanceStatus.approved => teal,
+                            AdvanceStatus.rejected => rose
+                          }));
+                }
+                return Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: FlowGroup([row]));
+              });
+        },
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (e, _) => Center(child: Text('$e')));
   }
 
   Widget _buildWorkerSummary(BuildContext context, WidgetRef ref, Worker worker,
@@ -117,243 +197,24 @@ class _WorkerDashboardState extends ConsumerState<WorkerDashboard> {
             error: (_, __) => 'Unavailable',
             loading: () => 'Loading…');
 
-    return Container(
-      padding: const EdgeInsets.all(24),
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: [AppColors.primary, Color(0xFF303F9F)],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        borderRadius: BorderRadius.circular(24),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.primary.withValues(alpha: 0.3),
-            blurRadius: 12,
-            offset: const Offset(0, 6),
-          ),
-        ],
-      ),
-      child: Column(
-        children: [
-          if (worker.projectId != null) ...[
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-              decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.2),
-                  borderRadius: BorderRadius.circular(12)),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(Icons.architecture, size: 14, color: Colors.white),
-                  const SizedBox(width: 6),
-                  Flexible(
-                      child: Text(
-                          'Assigned Site: ${currentProjectName ?? "..."}',
-                          style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 12,
-                              fontWeight: FontWeight.bold))),
-                ],
-              ),
-            ),
-            const SizedBox(height: 16),
-          ],
-          const Text(
-            'Total Earned This Month',
-            style: TextStyle(color: Colors.white70, fontSize: 16),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            money(month.earned),
-            style: const TextStyle(
-                color: Colors.white, fontSize: 36, fontWeight: FontWeight.bold),
-          ),
-          const SizedBox(height: 24),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceAround,
-            children: [
-              Expanded(
-                  child: _buildSummaryItem('Paid this month', money(month.paid),
-                      Icons.check_circle_outline)),
-              Expanded(
-                  child: _buildSummaryItem('Balance (all time)', money(balance),
-                      Icons.timer_outlined)),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildSummaryItem(String label, String value, IconData icon) {
-    return Column(
-      children: [
-        Icon(icon, color: Colors.white70, size: 20),
-        const SizedBox(height: 4),
-        Text(value,
-            style: const TextStyle(
-                color: Colors.white,
-                fontSize: 18,
-                fontWeight: FontWeight.bold)),
-        Text(label,
-            textAlign: TextAlign.center,
-            style: const TextStyle(color: Colors.white60, fontSize: 12)),
-      ],
-    );
-  }
-
-  Widget _buildAttendanceList(AsyncValue<List<Attendance>> attendanceAsync) {
-    return attendanceAsync.when(
-      data: (list) {
-        final sortedList = [...list]..sort((a, b) => b.date.compareTo(a.date));
-        if (sortedList.isEmpty) {
-          return const Text('No attendance recorded yet.',
-              style: TextStyle(color: Colors.grey));
-        }
-        return ListView.builder(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          itemCount: sortedList.length,
-          itemBuilder: (context, index) {
-            final a = sortedList[index];
-            return Card(
-              margin: const EdgeInsets.only(bottom: 12),
-              child: ListTile(
-                title: Text('${a.date.day}/${a.date.month}/${a.date.year}',
-                    style: const TextStyle(fontWeight: FontWeight.bold)),
-                trailing: Text(a.status.name.toUpperCase(),
-                    style: TextStyle(
-                        color: a.status == AttendanceStatus.present
-                            ? Colors.green
-                            : Colors.orange,
-                        fontWeight: FontWeight.bold)),
-              ),
-            );
-          },
-        );
-      },
-      loading: () => const LinearProgressIndicator(),
-      error: (e, s) => Text('Error: $e'),
-    );
-  }
-
-  Widget _buildPaymentsList(AsyncValue<List<Payment>> paymentsAsync) {
-    return paymentsAsync.when(
-      data: (list) {
-        final sortedList = [...list]..sort((a, b) => b.date.compareTo(a.date));
-        if (sortedList.isEmpty) {
-          return const Text('No payments recorded yet.',
-              style: TextStyle(color: Colors.grey));
-        }
-        return ListView.builder(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          itemCount: sortedList.length,
-          itemBuilder: (context, index) {
-            final p = sortedList[index];
-            return ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const CircleAvatar(child: Icon(Icons.payments_outlined)),
-              title: Text(money(p.amount),
-                  style: const TextStyle(fontWeight: FontWeight.bold)),
-              subtitle: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                      '${p.date.day}/${p.date.month} • ${p.method.name.toUpperCase()}'),
-                  if (p.note != null && p.note!.isNotEmpty)
-                    Text('Note: ${p.note}',
-                        style: TextStyle(
-                            fontSize: 12,
-                            color: Colors.blue.shade700,
-                            fontStyle: FontStyle.italic)),
-                ],
-              ),
-            );
-          },
-        );
-      },
-      loading: () => const LinearProgressIndicator(),
-      error: (e, s) => Text('Error: $e'),
-    );
-  }
-
-  Widget _buildNotLinkedState() {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(40.0),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(Icons.link_off, size: 80, color: Colors.grey.shade300),
-            const SizedBox(height: 24),
-            const Text(
-              'Account Not Linked',
-              style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 12),
-            const Text(
-              'Ask your business owner to add you using your email address so you can see your attendance and wages.',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: Colors.grey, fontSize: 16),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildAdvanceRequestsList(WidgetRef ref, String workerId) {
-    final requestsAsync = ref.watch(advanceRequestsForWorkerProvider(workerId));
-
-    return requestsAsync.when(
-      data: (list) {
-        if (list.isEmpty) {
-          return const Text('No requests yet.',
-              style: TextStyle(color: Colors.grey));
-        }
-        final sorted = [...list]..sort((a, b) => b.date.compareTo(a.date));
-
-        return ListView.builder(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          itemCount: sorted.length,
-          itemBuilder: (context, index) {
-            final r = sorted[index];
-            Color statusColor = Colors.orange;
-            if (r.status == AdvanceStatus.approved) statusColor = Colors.green;
-            if (r.status == AdvanceStatus.rejected) statusColor = Colors.red;
-
-            return Card(
-              margin: const EdgeInsets.only(bottom: 8),
-              child: ListTile(
-                title: Text(money(r.amount),
-                    style: const TextStyle(fontWeight: FontWeight.bold)),
-                subtitle: Text(DateFormat('dd MMM').format(r.date)),
-                trailing: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: statusColor.withValues(alpha: 0.1),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Text(
-                    r.status.name.toUpperCase(),
-                    style: TextStyle(
-                        color: statusColor,
-                        fontSize: 10,
-                        fontWeight: FontWeight.bold),
-                  ),
-                ),
-              ),
-            );
-          },
-        );
-      },
-      loading: () => const LinearProgressIndicator(),
-      error: (e, s) => Text('Error: $e'),
-    );
+    return Column(children: [
+      SummaryCard(
+          title: 'Earned this month',
+          value: money(month.earned),
+          leftLabel: 'Paid this month',
+          leftValue: money(month.paid),
+          rightLabel: balance < 0 ? 'Advance balance' : 'Total pending',
+          rightValue: money(balance.abs())),
+      gap,
+      FlowGroup([
+        FlowRow(
+            leading: const Glyph(Icons.apartment_rounded, tone: 1),
+            title: currentProjectName == null
+                ? 'No site assigned'
+                : 'Assigned Site: $currentProjectName',
+            subtitle: '${money(worker.wageRate)} per day')
+      ])
+    ]);
   }
 
   Future<void> _showRequestAdvanceDialog(

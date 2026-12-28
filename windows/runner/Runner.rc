@@ -90,12 +90,12 @@ BEGIN
         BLOCK "040904e4"
         BEGIN
             VALUE "CompanyName", "com.example" "\0"
-            VALUE "FileDescription", "wageflow" "\0"
+            VALUE "FileDescription", "Kooli" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
-            VALUE "InternalName", "wageflow" "\0"
+            VALUE "InternalName", "Kooli" "\0"
             VALUE "LegalCopyright", "Copyright (C) 2026 com.example. All rights reserved." "\0"
             VALUE "OriginalFilename", "wageflow.exe" "\0"
-            VALUE "ProductName", "wageflow" "\0"
+            VALUE "ProductName", "Kooli" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END

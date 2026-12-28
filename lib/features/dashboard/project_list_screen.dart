@@ -1,106 +1,126 @@
+import '../../core/theme/flow_ui.dart';
 import '../../core/payroll.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 import '../../core/providers/firebase_provider.dart';
 import '../../models/project.dart';
-import '../../core/constants/app_colors.dart';
 import 'project_detail_screen.dart';
 
 final projectsStreamProvider = StreamProvider.autoDispose<List<Project>>((ref) {
   return ref.watch(firebaseServiceProvider).getProjects();
 });
 
-class ProjectListScreen extends ConsumerWidget {
+class ProjectListScreen extends ConsumerStatefulWidget {
   const ProjectListScreen({super.key});
-
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final projectsAsync = ref.watch(projectsStreamProvider);
+  ConsumerState<ProjectListScreen> createState() => _ProjectListScreenState();
+}
 
+class _ProjectListScreenState extends ConsumerState<ProjectListScreen> {
+  String query = '';
+  @override
+  Widget build(BuildContext context) {
+    final data = ref.watch(projectsStreamProvider);
+    final team = ref.watch(workersStreamProvider).value;
     return Scaffold(
-      body: projectsAsync.when(
-        data: (projects) {
-          if (projects.isEmpty) {
-            return Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(Icons.architecture,
-                      size: 80, color: Colors.grey.shade300),
-                  const SizedBox(height: 16),
-                  const Text('No projects yet. Add your first site!',
-                      style: TextStyle(color: Colors.grey)),
-                ],
-              ),
-            );
-          }
-          return ListView.builder(
-            padding: const EdgeInsets.all(16),
-            itemCount: projects.length,
-            itemBuilder: (context, index) {
-              final project = projects[index];
-              return Card(
-                margin: const EdgeInsets.only(bottom: 12),
-                elevation: 0,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  side: BorderSide(color: Colors.grey.shade200),
-                ),
-                child: ListTile(
-                  contentPadding: const EdgeInsets.all(16),
-                  leading: CircleAvatar(
-                    backgroundColor: AppColors.primary.withValues(alpha: 0.1),
-                    child: const Icon(Icons.business, color: AppColors.primary),
-                  ),
-                  title: Text(project.name,
-                      style: const TextStyle(
-                          fontWeight: FontWeight.bold, fontSize: 18)),
-                  subtitle: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const SizedBox(height: 4),
-                      Row(
-                        children: [
-                          const Icon(Icons.location_on_outlined,
-                              size: 14, color: Colors.grey),
-                          const SizedBox(width: 4),
-                          Text(project.location,
-                              style: const TextStyle(color: Colors.grey)),
-                        ],
-                      ),
-                      const SizedBox(height: 4),
-                      if (project.contractAmount != null)
-                        Text('Contract: ₹${project.contractAmount}',
-                            style: const TextStyle(
-                                fontWeight: FontWeight.bold,
-                                color: Colors.blue))
-                      else
-                        const Text('Budget not set',
-                            style: TextStyle(color: Colors.grey, fontSize: 12)),
-                    ],
-                  ),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () => Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                        builder: (context) =>
-                            ProjectDetailScreen(project: project)),
-                  ),
-                ),
-              );
-            },
-          );
-        },
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, s) => Center(child: Text('Error: $e')),
-      ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => _showAddProjectDialog(context, ref),
-        label: const Text('Add Site'),
-        icon: const Icon(Icons.add),
-      ),
-    );
+        body: data.when(
+            loading: () => const Center(child: CircularProgressIndicator()),
+            error: (e, _) => Center(child: Text('Unable to load sites. $e')),
+            data: (items) {
+              final visible = items
+                  .where((w) =>
+                      '${w.name} ${w.location}'.toLowerCase().contains(query))
+                  .toList()
+                ..sort((a, b) =>
+                    a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+              return ListView.builder(
+                  padding: gutter,
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
+                  itemCount: 1 + (visible.isEmpty ? 1 : visible.length),
+                  itemBuilder: (context, i) {
+                    if (i == 0) {
+                      return Column(children: [
+                        PageIntro('Sites',
+                            '${items.length} site${items.length == 1 ? "" : "s"}',
+                            trailing: ElevatedButton.icon(
+                                onPressed: () =>
+                                    _showAddProjectDialog(context, ref),
+                                icon: const Icon(Icons.add),
+                                label: const Text('Add site'))),
+                        if (items.isNotEmpty) ...[
+                          TextField(
+                              onChanged: (s) => setState(
+                                  () => query = s.trim().toLowerCase()),
+                              decoration: const InputDecoration(
+                                  prefixIcon: Icon(Icons.search_rounded),
+                                  hintText: 'Search by site or location')),
+                          gap
+                        ]
+                      ]);
+                    }
+                    if (visible.isEmpty) {
+                      return items.isEmpty
+                          ? const EmptyPanel(
+                              Icons.apartment_rounded,
+                              'No sites yet',
+                              'Add a site to track its team and labour costs.')
+                          : const EmptyPanel(Icons.search_off, 'No matches',
+                              'Try a different search.');
+                    }
+                    final w = visible[i - 1];
+                    return Padding(
+                        padding: const EdgeInsets.only(bottom: 12),
+                        child: Panel(
+                            onTap: () => Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                    builder: (_) =>
+                                        ProjectDetailScreen(project: w))),
+                            child: Column(children: [
+                              Row(children: [
+                                Glyph(Icons.apartment_rounded,
+                                    tone: (i - 1) % 4, size: 48),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                    child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                      Text(w.name, style: face(18)),
+                                      const SizedBox(height: 4),
+                                      Text(
+                                          w.location.isEmpty
+                                              ? 'Location not set'
+                                              : w.location,
+                                          style: note())
+                                    ])),
+                                const Icon(Icons.chevron_right_rounded,
+                                    color: muted)
+                              ]),
+                              gap,
+                              const Divider(),
+                              gap,
+                              Row(children: [
+                                const Icon(Icons.people_outline,
+                                    size: 19, color: muted),
+                                const SizedBox(width: 5),
+                                Expanded(
+                                    child: Text(
+                                        'Team of ${team?.where((p) => p.projectId == w.id).length ?? "…"}',
+                                        style: note())),
+                                Flexible(
+                                    child: Text(
+                                        w.contractAmount == null
+                                            ? 'No contract set'
+                                            : '${money(w.contractAmount!)} contract',
+                                        style: face(14, color: teal),
+                                        textAlign: TextAlign.right))
+                              ])
+                            ])));
+                  });
+            }));
   }
 
   void _showAddProjectDialog(BuildContext context, WidgetRef ref) {
@@ -115,7 +135,7 @@ class ProjectListScreen extends ConsumerWidget {
       context: context,
       builder: (context) => StatefulBuilder(
           builder: (context, refresh) => AlertDialog(
-                title: const Text('Add New Site'),
+                title: const Text('New site'),
                 content: SingleChildScrollView(
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
@@ -125,22 +145,22 @@ class ProjectListScreen extends ConsumerWidget {
                       TextField(
                         controller: nameController,
                         decoration: const InputDecoration(
-                            labelText: 'Site Name',
-                            border: OutlineInputBorder()),
+                          labelText: 'Site Name',
+                        ),
                       ),
                       const SizedBox(height: 16),
                       TextField(
                         controller: locationController,
                         decoration: const InputDecoration(
-                            labelText: 'Location',
-                            border: OutlineInputBorder()),
+                          labelText: 'Location',
+                        ),
                       ),
                       const SizedBox(height: 16),
                       TextField(
                         controller: amountController,
                         decoration: const InputDecoration(
-                            labelText: 'Contract Amount (₹) (Optional)',
-                            border: OutlineInputBorder()),
+                          labelText: 'Contract (₹), optional',
+                        ),
                         keyboardType: TextInputType.number,
                       ),
                     ],

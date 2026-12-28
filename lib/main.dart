@@ -1,11 +1,12 @@
+import 'core/services/app_updates.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hive_flutter/hive_flutter.dart';
-import 'package:google_fonts/google_fonts.dart';
+import 'features/auth/account_layout.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'core/theme/app_theme.dart';
-import 'core/constants/app_colors.dart';
+import 'core/theme/flow_ui.dart';
 import 'features/auth/login_screen.dart';
 import 'features/dashboard/dashboard_screen.dart';
 import 'features/auth/auth_provider.dart';
@@ -55,13 +56,13 @@ void main() async {
   await initializeStorage();
   runApp(
     const ProviderScope(
-      child: WageFlowApp(),
+      child: KooliApp(),
     ),
   );
 }
 
-class WageFlowApp extends ConsumerWidget {
-  const WageFlowApp({super.key});
+class KooliApp extends ConsumerWidget {
+  const KooliApp({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -69,10 +70,11 @@ class WageFlowApp extends ConsumerWidget {
 
     return MaterialApp(
       key: ValueKey(authState.value?.uid),
-      title: 'WageFlow',
+      title: 'Kooli',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme,
-      home: authState.when(
+      home: UpdateGate(
+          child: authState.when(
         data: (user) {
           if (user == null) {
             return const LoginScreen();
@@ -104,43 +106,29 @@ class WageFlowApp extends ConsumerWidget {
         loading: () => const SplashScreen(),
         error: (e, stack) =>
             Scaffold(body: Center(child: Text('Auth Error: $e'))),
-      ),
+      )),
     );
   }
 }
 
 class SplashScreen extends StatelessWidget {
   const SplashScreen({super.key});
-
   @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.white,
-      body: Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Image.asset(
-              'assets/images/logo.png',
-              height: 150,
-            ),
-            const SizedBox(height: 24),
-            Text(
-              'WageFlow',
-              style: GoogleFonts.outfit(
-                fontSize: 40,
-                fontWeight: FontWeight.bold,
-                color: AppColors.primary,
-              ),
-            ),
-            const SizedBox(height: 12),
-            const CircularProgressIndicator(color: AppColors.primary),
-            const SizedBox(height: 24),
-            const Text('Loading your workspace...',
-                style: TextStyle(color: Colors.grey)),
-          ],
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => const Scaffold(
+      backgroundColor: AppColors.deep,
+      body: Stack(children: [
+        Center(
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Wordmark(),
+          SizedBox(height: 30),
+          SizedBox(
+              width: 115,
+              child: LinearProgressIndicator(
+                  color: mint, backgroundColor: Colors.white12))
+        ])),
+        Positioned(
+            right: 0,
+            bottom: 0,
+            child: CustomPaint(size: Size(300, 196), painter: SiteArt()))
+      ]));
 }

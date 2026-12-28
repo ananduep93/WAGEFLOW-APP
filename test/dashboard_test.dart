@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:wageflow/core/theme/app_theme.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:wageflow/core/providers/firebase_provider.dart';
@@ -16,6 +17,19 @@ import 'package:wageflow/core/payroll.dart';
 
 class MemoryService extends Fake implements FirebaseService {
   Worker? updated;
+  Worker? added;
+  Project? site;
+
+  @override
+  Future<void> addWorker(Worker worker) async {
+    added = worker;
+  }
+
+  @override
+  Future<void> addProject(Project project) async {
+    site = project;
+  }
+
   int processed = 0;
   @override
   Future<void> updateWorker(Worker w) async {
@@ -104,31 +118,39 @@ void main() {
             businessId: 'b')
       ];
 
-      await tester.pumpWidget(ProviderScope(overrides: [
-        userProfileProvider.overrideWith((ref) async => AppUser(
-            uid: 'b', name: 'Demo', email: 'demo@example.invalid', role: role)),
-        firebaseServiceProvider.overrideWithValue(service),
-        workersStreamProvider.overrideWith((ref) => Stream.value(workers)),
-        myWorkerRecordsProvider
-            .overrideWith((ref) => Stream.value([workers.first])),
-        workerSiteNameProvider('p')
-            .overrideWith((ref) => Stream.value('Kochi Villa')),
-        allProjectsStreamProvider.overrideWith((ref) => Stream.value(sites)),
-        projectsStreamProvider.overrideWith((ref) => Stream.value(sites)),
-        allAttendanceStreamProvider.overrideWith((ref) => Stream.value(days)),
-        paymentsStreamProvider.overrideWith((ref) => Stream.value(paid)),
-        allPaymentsStreamProvider.overrideWith((ref) => Stream.value(paid)),
-        ownerAdvanceRequestsProvider
-            .overrideWith((ref) => Stream.value(requests)),
-        advanceRequestsForWorkerProvider('Ravi')
-            .overrideWith((ref) => Stream.value(requests)),
-        for (final w in workers)
-          attendanceStreamProvider(w.id).overrideWith((ref) =>
-              Stream.value(days.where((a) => a.workerId == w.id).toList())),
-        for (final w in workers)
-          paymentsForWorkerStreamProvider(w.id).overrideWith((ref) =>
-              Stream.value(paid.where((p) => p.workerId == w.id).toList())),
-      ], child: const MaterialApp(home: DashboardScreen())));
+      await tester.pumpWidget(ProviderScope(
+          overrides: [
+            userProfileProvider.overrideWith((ref) async => AppUser(
+                uid: 'b',
+                name: 'Demo',
+                email: 'demo@example.invalid',
+                role: role)),
+            firebaseServiceProvider.overrideWithValue(service),
+            workersStreamProvider.overrideWith((ref) => Stream.value(workers)),
+            myWorkerRecordsProvider
+                .overrideWith((ref) => Stream.value([workers.first])),
+            workerSiteNameProvider('p')
+                .overrideWith((ref) => Stream.value('Kochi Villa')),
+            allProjectsStreamProvider
+                .overrideWith((ref) => Stream.value(sites)),
+            projectsStreamProvider.overrideWith((ref) => Stream.value(sites)),
+            allAttendanceStreamProvider
+                .overrideWith((ref) => Stream.value(days)),
+            paymentsStreamProvider.overrideWith((ref) => Stream.value(paid)),
+            allPaymentsStreamProvider.overrideWith((ref) => Stream.value(paid)),
+            ownerAdvanceRequestsProvider
+                .overrideWith((ref) => Stream.value(requests)),
+            advanceRequestsForWorkerProvider('Ravi')
+                .overrideWith((ref) => Stream.value(requests)),
+            for (final w in workers)
+              attendanceStreamProvider(w.id).overrideWith((ref) =>
+                  Stream.value(days.where((a) => a.workerId == w.id).toList())),
+            for (final w in workers)
+              paymentsForWorkerStreamProvider(w.id).overrideWith((ref) =>
+                  Stream.value(paid.where((p) => p.workerId == w.id).toList())),
+          ],
+          child: MaterialApp(
+              theme: AppTheme.build(), home: const DashboardScreen())));
       Future<void> tap(String text) async {
         await tester.tap(find.text(text).last);
         await tester.pumpAndSettle();
@@ -142,12 +164,41 @@ void main() {
             1000;
         expect(find.text(money(earned)), findsOneWidget);
         expect(find.text('Assigned Site: Kochi Villa'), findsOneWidget);
-        await tap('Request New');
+        await tap('Payments');
+        expect(find.text('CASH'), findsOneWidget);
+        await tap('Advances');
+        expect(find.text('PENDING'), findsOneWidget);
+        await tap('Request advance');
         await tester.enterText(find.byType(TextField).first, '-500');
         await tap('Send Request');
         expect(find.text('Enter a positive amount in ₹'), findsOneWidget);
       } else {
-        await tap('Business Report');
+        for (final shortcut in ['Attendance', 'Payment']) {
+          await tap(shortcut);
+          expect(find.text('Choose a worker'), findsOneWidget);
+          await tap('Ravi');
+          expect(
+              find.text(shortcut == 'Attendance'
+                  ? 'Full Day (Present)'
+                  : 'Confirm Payment'),
+              findsOneWidget);
+          await tester.binding.handlePopRoute();
+          await tester.pumpAndSettle();
+          await tester.pageBack();
+          await tester.pumpAndSettle();
+        }
+        expect(service.marks, isEmpty);
+        expect(service.payments, isEmpty);
+        await tap('Add worker');
+        await tester.enterText(find.byType(TextField).at(0), 'Manu');
+        await tester.enterText(
+            find.byType(TextField).at(1), 'manu@example.invalid');
+        await tester.enterText(find.byType(TextField).at(3), '800');
+        await tap('Save Worker');
+        expect(service.added!.name, 'Manu');
+        expect(service.added!.wageRate, 800);
+
+        await tap('Reports');
         expect(find.text('Payment reconciliation'), findsOneWidget);
         await tester.pageBack();
         await tester.pumpAndSettle();
@@ -163,7 +214,23 @@ void main() {
         await tap('Confirm payment');
         expect(service.processed, 1);
         await tap('Sites');
+        await tap('Add site');
+        final siteFields = find.descendant(
+            of: find.byType(AlertDialog), matching: find.byType(TextField));
+        await tester.enterText(siteFields.at(0), 'Warehouse');
+        await tester.enterText(siteFields.at(1), 'Thrissur');
+        await tester.enterText(siteFields.at(2), '300000');
+        await tap('Create Site');
+        expect(service.site!.name, 'Warehouse');
+        expect(service.site!.contractAmount, 300000);
+        await tap('Kochi Villa');
+        expect(find.text(money(241000)), findsOneWidget);
+        await tester.pageBack();
+        await tester.pumpAndSettle();
         await tap('Workers');
+        await tester.enterText(find.byType(TextField).first, 'raVi');
+        await tester.pumpAndSettle();
+        expect(find.text('Arun'), findsNothing);
         await tap('Ravi');
         await tester.tap(find.byIcon(Icons.edit_outlined));
         await tester.pumpAndSettle();
@@ -178,6 +245,15 @@ void main() {
         expect(service.marks.map((a) => a.id).toSet(), hasLength(1));
         expect(service.marks.last.projectId, 'p');
         expect(service.marks.last.calculatedWage, 500);
+
+        await tap('Payments');
+        await tester.tap(find.byType(FloatingActionButton).last);
+        await tester.pumpAndSettle();
+        await tester.enterText(find.byType(TextField).first, '750');
+        await tap('Confirm Payment');
+        expect(service.payments.single.amount, 750);
+        expect(service.payments.single.workerId, 'Ravi');
+        expect(service.payments.single.projectId, 'p');
       }
     });
   }

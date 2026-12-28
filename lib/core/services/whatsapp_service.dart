@@ -28,7 +28,7 @@ class WhatsAppService {
   }
 
   static String formatAttendanceMessage(String workerName, String date, String status, double wage) {
-    return '''*WageFlow Pro Attendance Alert* 👷‍♂️✅
+    return '''*Kooli Attendance Alert* 👷‍♂️✅
 
 Hi *$workerName*,
 Your attendance for *$date* has been marked.
@@ -41,7 +41,7 @@ Thank you for your hard work!''';
 
   static String formatPaymentMessage(String workerName, double amount, String date, String method, String? note) {
     String noteText = note != null && note.isNotEmpty ? '\n📝 *Note:* $note' : '';
-    return '''*WageFlow Pro Payment Received* 💸✨
+    return '''*Kooli Payment Received* 💸✨
 
 Hi *$workerName*,
 A payment has been recorded for you.

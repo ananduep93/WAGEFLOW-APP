@@ -33,11 +33,22 @@ android {
         versionName = flutter.versionName
     }
 
+    val keyDir = file(System.getProperty("user.home") + "/.android/wageflow-signing")
+    signingConfigs {
+        create("release") {
+            storeFile = keyDir.resolve("release.p12")
+            storeType = "PKCS12"
+            keyAlias = "wageflow"
+            val passwordFile = keyDir.resolve("password.txt")
+            if (passwordFile.isFile) {
+                storePassword = passwordFile.readText().trim()
+                keyPassword = storePassword
+            }
+        }
+    }
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("release")
         }
     }
 }

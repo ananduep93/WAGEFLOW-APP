@@ -1,32 +1,33 @@
-# WageFlow 🚀
+# Kooli
 
-A simple and powerful Flutter application for entrepreneurs to manage labour attendance and wage payments efficiently.
+Kooli is a Flutter app for tracking daily wages. The existing GitHub repository, Firebase project and Android application ID still use the original WageFlow identifiers.
 
-## Features 🎯
-- **Authentication**: Phone OTP login flow.
-- **Worker Management**: CRUD operations for workers with wage rates.
-- **Attendance**: Daily marking (Present/Absent/Half-day) with a calendar view.
-- **Payments**: Track paid vs pending amounts and payment history.
-- **Dashboard**: Real-time stats for total workers, today's expense, and pending wages.
-- **Reports**: Generate and export PDF reports.
-- **Offline First**: Full support for offline usage with Hive local storage.
-- **Modern UI**: Material Design 3 with premium aesthetics.
+[Download the latest Android release](https://github.com/ananduep93/WAGEFLOW-APP/releases/latest)
 
-## Tech Stack 🧱
-- **Flutter**: UI Framework
-- **Riverpod**: State Management
-- **Hive**: Local NoSQL Database (Offline support)
-- **Firebase**: Firestore & Auth (Ready for integration)
-- **PDF & Printing**: Document generation
+## Using Kooli
 
+- Owners can manage workers and sites, mark attendance, record payments, review advances and export PDF reports.
+- Workers can view attendance, payments, advances and wage balances. Sign in with the email the owner used when adding the worker.
+- Use Google or email and password to sign in. Each role has its own dashboard.
+- WhatsApp sharing opens an external app. Review the message there before sending it.
 
-## Project Structure 📁
-- `lib/core`: Theming, constants, and global widgets.
-- `lib/features`: Module-based screens and logic (Auth, Dashboard, Workers, etc.).
-- `lib/models`: Data models with Hive adapters.
-- `lib/providers`: Riverpod providers for state management.
+## Android updates
 
-## Premium Features 💎
-- Advanced reporting.
-- Multi-business support.
-- WhatsApp payment reminders.
+The signed Android build checks the public GitHub latest release when the app starts and on resume after six hours. Use **Settings → Check for updates** to check immediately. GitHub receives the network request and the app version. The update check sends no payroll or account data.
+
+When prompted, allow Kooli to install updates if you want automatic updates. On metered networks Kooli asks before downloading. Android may ask you to confirm installation. The app checks the release digest, package name, signing certificate and increasing version code. Debug builds skip these checks and use a different signing key. Use a separate test device for the release build.
+
+## Development
+
+1. Install Flutter and an Android SDK. The tested build uses JDK 21.
+2. Configure the Firebase project for Android. Provide `android/app/google-services.json` and `lib/firebase_options.dart` locally. Register the signing certificate fingerprints with Firebase for Google sign-in.
+3. Run `flutter pub get`, `flutter analyze`, `flutter test` and `flutter run`.
+4. After changing `assets/images/kooli.svg`, run `flutter test tool/render_icon.dart` and `dart run flutter_launcher_icons`.
+
+## Publishing an Android update
+
+1. Increase both parts of the version in `pubspec.yaml`, for example `1.1.1+3`. Use the same signing key for every release.
+2. Keep the PKCS12 file with alias `wageflow` in `~/.android/wageflow-signing/release.p12` and the password in `password.txt` alongside it on the trusted build machine. Keep a secure backup outside the repository.
+3. Run checks and build the universal APK with `flutter build apk --release`. Verify the signature with Android SDK `apksigner` and check the version code.
+4. Publish a stable release on the existing public repository with the exact tag `vX.Y.Z` and the signed asset `Kooli-X.Y.Z.apk`. For example, tag `v1.1.1` uses `Kooli-1.1.1.apk`. GitHub provides the asset SHA-256 digest. Drafts and pre-releases are ignored.
+5. Confirm the latest release API returns the new tag and matching asset digest. Test upgrading a previous signed build before wider distribution.
