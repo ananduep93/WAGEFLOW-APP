@@ -16,6 +16,14 @@ import 'package:wageflow/models/app_user.dart';
 import 'package:wageflow/core/payroll.dart';
 
 class MemoryService extends Fake implements FirebaseService {
+  Map<String, AttendanceStatus> batch = {};
+  @override
+  Future<int> markUnrecorded(List<Worker> workers, DateTime date,
+      Map<String, AttendanceStatus> choices) async {
+    batch = choices;
+    return choices.length;
+  }
+
   Worker? updated;
   Worker? added;
   Project? site;
@@ -94,7 +102,8 @@ void main() {
             Attendance(
                 id: '${w.id}$d',
                 workerId: w.id,
-                date: now.subtract(Duration(days: d == 2 ? 45 : d)),
+                date: now.subtract(Duration(
+                    days: d == 2 ? 45 : (w.id != "Ravi" && d == 0 ? 2 : d))),
                 status: AttendanceStatus.present,
                 calculatedWage: 1000,
                 projectId: 'p')
@@ -157,6 +166,14 @@ void main() {
       }
 
       await tester.pumpAndSettle();
+      tester.view.physicalSize = const Size(320, 640);
+      tester.platformDispatcher.textScaleFactorTestValue = 1.4;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      tester.view.physicalSize = const Size(412, 900);
+      tester.platformDispatcher.clearTextScaleFactorTestValue();
+      await tester.pumpAndSettle();
       if (role == UserRole.worker) {
         final earned = days
                 .where((a) => a.workerId == 'Ravi' && sameMonth(a.date, now))
@@ -173,20 +190,25 @@ void main() {
         await tap('Send Request');
         expect(find.text('Enter a positive amount in ₹'), findsOneWidget);
       } else {
-        for (final shortcut in ['Attendance', 'Payment']) {
-          await tap(shortcut);
-          expect(find.text('Choose a worker'), findsOneWidget);
-          await tap('Ravi');
-          expect(
-              find.text(shortcut == 'Attendance'
-                  ? 'Full Day (Present)'
-                  : 'Confirm Payment'),
-              findsOneWidget);
-          await tester.binding.handlePopRoute();
-          await tester.pumpAndSettle();
-          await tester.pageBack();
-          await tester.pumpAndSettle();
-        }
+        await tap('Attendance');
+        await tap('Full day');
+        await tester.tap(find.text('Half day').first);
+        await tester.pumpAndSettle();
+        expect(find.text('Wages  ${money(1500)}'), findsOneWidget);
+        await tap('Review attendance');
+        await tap('Save attendance');
+        expect(service.batch, {
+          'Nisha': AttendanceStatus.halfDay,
+          'Arun': AttendanceStatus.present
+        });
+        await tap('Payment');
+        expect(find.text('Choose a worker'), findsOneWidget);
+        await tap('Ravi');
+        expect(find.text('Confirm Payment'), findsOneWidget);
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        await tester.pageBack();
+        await tester.pumpAndSettle();
         expect(service.marks, isEmpty);
         expect(service.payments, isEmpty);
         await tap('Add worker');
@@ -238,7 +260,7 @@ void main() {
         expect(service.updated!.rating, 4);
         expect(service.updated!.projectId, 'p');
         for (final label in ['Full Day (Present)', 'Half Day']) {
-          await tester.tap(find.byType(FloatingActionButton).last);
+          await tester.tap(find.textContaining(RegExp(r'^(Edit|Mark) \d')));
           await tester.pumpAndSettle();
           await tap(label);
         }
@@ -247,8 +269,7 @@ void main() {
         expect(service.marks.last.calculatedWage, 500);
 
         await tap('Payments');
-        await tester.tap(find.byType(FloatingActionButton).last);
-        await tester.pumpAndSettle();
+        await tap('Record payment');
         await tester.enterText(find.byType(TextField).first, '750');
         await tap('Confirm Payment');
         expect(service.payments.single.amount, 750);

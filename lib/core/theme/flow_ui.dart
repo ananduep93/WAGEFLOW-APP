@@ -86,10 +86,14 @@ class Section extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
       padding: const EdgeInsets.only(top: 18, bottom: 10),
-      child: Row(children: [
-        Expanded(child: Text(title, style: face(19, weight: FontWeight.w700))),
-        if (action != null) action!
-      ]));
+      child: Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 10,
+          children: [
+            Text(title, style: face(19, weight: FontWeight.w700)),
+            if (action != null) action!
+          ]));
 }
 
 class Flag extends StatelessWidget {
@@ -112,18 +116,21 @@ class PageIntro extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
       padding: const EdgeInsets.only(top: 8, bottom: 20),
-      child: Row(children: [
-        Expanded(
-            child:
-                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(title, style: face(29, weight: FontWeight.w700)),
-          if (caption.isNotEmpty) ...[
-            const SizedBox(height: 5),
-            Text(caption, style: note(14))
-          ]
-        ])),
-        if (trailing != null) trailing!
-      ]));
+      child: Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 10,
+          runSpacing: 10,
+          children: [
+            Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(title, style: face(29, weight: FontWeight.w700)),
+              if (caption.isNotEmpty) ...[
+                const SizedBox(height: 5),
+                Text(caption, style: note(14))
+              ]
+            ]),
+            if (trailing != null) trailing!
+          ]));
 }
 
 class EmptyPanel extends StatelessWidget {

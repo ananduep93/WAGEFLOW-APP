@@ -1,3 +1,4 @@
+import 'team_attendance.dart';
 import '../../core/theme/flow_ui.dart';
 import '../../models/attendance.dart';
 import 'package:flutter/material.dart';
@@ -54,7 +55,8 @@ class OwnerDashboard extends ConsumerWidget {
         MaterialPageRoute(
             builder: (_) => WorkerDetailScreen(worker: w, action: action)));
     void add() => showAddWorker(context, ref);
-    Future<void> choose(WorkerAction action) async {
+    Future<void> choosePayment() async {
+      const action = WorkerAction.payment;
       if (workers.isEmpty) {
         add();
         return;
@@ -63,41 +65,59 @@ class OwnerDashboard extends ConsumerWidget {
         open(workers.first, action);
         return;
       }
+      var query = '';
       final w = await showModalBottomSheet<Worker>(
           context: context,
           useSafeArea: true,
           isScrollControlled: true,
-          builder: (ctx) => SizedBox(
-              height: MediaQuery.sizeOf(ctx).height * .65,
-              child: Column(children: [
-                Text(
-                    action == WorkerAction.payment
-                        ? 'Record payment'
-                        : 'Mark attendance',
-                    style: face(21)),
-                const SizedBox(height: 6),
-                Text('Choose a worker', style: note()),
-                gap,
-                Expanded(
-                    child: ListView.builder(
-                        itemCount: workers.length,
-                        itemBuilder: (_, i) {
-                          final w = workers[i];
-                          return FlowRow(
-                              leading: FaceTile(w.name),
-                              title: w.name,
-                              subtitle: '${money(w.wageRate)} per day',
-                              trailing: action == WorkerAction.attendance
-                                  ? Flag(switch (marks[w.id]) {
-                                      AttendanceStatus.present => 'Present',
-                                      AttendanceStatus.halfDay => 'Half day',
-                                      AttendanceStatus.absent => 'Absent',
-                                      null => 'Unmarked'
-                                    })
-                                  : null,
-                              onTap: () => Navigator.pop(ctx, w));
-                        }))
-              ])));
+          builder: (ctx) => StatefulBuilder(builder: (ctx, update) {
+                final visible = workers
+                    .where((w) => '${w.name} ${w.phone ?? ""}'
+                        .toLowerCase()
+                        .contains(query))
+                    .toList();
+                return Padding(
+                    padding: EdgeInsets.only(
+                        bottom: MediaQuery.viewInsetsOf(ctx).bottom),
+                    child: SizedBox(
+                        height: MediaQuery.sizeOf(ctx).height * .65,
+                        child: Column(children: [
+                          Text('Record payment', style: face(21)),
+                          const SizedBox(height: 6),
+                          Text('Choose a worker', style: note()),
+                          if (workers.length > 5)
+                            Padding(
+                                padding:
+                                    const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                                child: TextField(
+                                    onChanged: (value) => update(() =>
+                                        query = value.trim().toLowerCase()),
+                                    decoration: const InputDecoration(
+                                        prefixIcon: Icon(Icons.search_rounded),
+                                        hintText: 'Search by name or phone'))),
+                          gap,
+                          if (visible.isEmpty)
+                            const Text('No workers match this search.'),
+                          Expanded(
+                              child: ListView.builder(
+                                  itemCount: visible.length,
+                                  itemBuilder: (_, i) {
+                                    final w = visible[i];
+                                    final balance = WageTotals.forWorker(
+                                            w, records, paid.requireValue)
+                                        .balance;
+                                    return FlowRow(
+                                        leading: FaceTile(w.name),
+                                        title: w.name,
+                                        subtitle:
+                                            '${money(w.wageRate)} per day',
+                                        trailing: Flag(balance == 0
+                                            ? 'Settled'
+                                            : '${money(balance.abs())} ${balance > 0 ? "due" : "in advance"}'),
+                                        onTap: () => Navigator.pop(ctx, w));
+                                  }))
+                        ])));
+              }));
       if (context.mounted && w != null) open(w, action);
     }
 
@@ -126,89 +146,110 @@ class OwnerDashboard extends ConsumerWidget {
                         'Provisional totals. Review $conflicts conflicting days in worker details.',
                         style: note(14, amber))),
               const SizedBox(height: 22),
-              Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                _shortcut('Attendance', Icons.fact_check_outlined, 0,
-                    () => choose(WorkerAction.attendance)),
-                _shortcut('Payment', Icons.account_balance_wallet_outlined, 1,
-                    () => choose(WorkerAction.payment)),
-                _shortcut('Add worker', Icons.person_add_alt_1_rounded, 2, add),
-                _shortcut(
-                    'Reports',
-                    Icons.bar_chart_rounded,
-                    3,
-                    () => Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                            builder: (_) => const ReportsScreen())))
-              ]),
-              const SizedBox(height: 22),
-              Panel(
-                  child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                    Row(children: [
-                      Expanded(
-                          child: Text("Today’s attendance",
-                              style: face(17, weight: FontWeight.w700))),
-                      PopupMenuButton<String>(
-                          tooltip: 'Attendance options',
-                          onSelected: (_) =>
-                              _markHolidayForAll(context, ref, workers),
-                          itemBuilder: (_) => [
-                                PopupMenuItem(
-                                    value: 'holiday',
-                                    enabled: workers.length > done,
-                                    child: const Text('Mark holiday'))
-                              ],
-                          child: const Padding(
-                              padding: EdgeInsets.symmetric(
-                                  horizontal: 8, vertical: 4),
-                              child:
-                                  Icon(Icons.more_horiz_rounded, color: muted)))
-                    ]),
-                    Text('$done of ${workers.length} marked', style: note()),
-                    gap,
-                    ClipRRect(
-                        borderRadius: BorderRadius.circular(8),
-                        child: Row(children: [
-                          for (final part in [
-                            (present, teal),
-                            (half, const Color(0xffefaf52)),
-                            (absent, const Color(0xffdf7667)),
-                            (workers.length - done, line)
-                          ])
-                            if (part.$1 > 0)
-                              Expanded(
-                                  flex: part.$1,
-                                  child: Container(color: part.$2, height: 7)),
-                          if (workers.isEmpty)
-                            Expanded(child: Container(color: line, height: 7))
-                        ])),
-                    gap,
-                    Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          _key('Present', present, teal),
-                          _key('Half day', half, const Color(0xffe69d30)),
-                          _key('Absent', absent, const Color(0xffd66c60))
-                        ])
-                  ])),
-              Section('Your team',
-                  action: TextButton(
-                      onPressed: onWorkers ??
-                          () => Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                  builder: (_) => const WorkerListScreen())),
-                      child: const Text('View all'))),
               if (workers.isEmpty)
-                InkWell(
-                    onTap: add,
-                    child: const EmptyPanel(
-                        Icons.person_add_alt_1,
-                        'Add your first worker',
-                        'Set a daily wage to start tracking attendance.'))
-              else
+                Panel(
+                    child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                      Text('Add your first worker', style: face(19)),
+                      const SizedBox(height: 6),
+                      Text(
+                          'Enter their name, email and daily wage. Then you can mark attendance and record payments.',
+                          style: note(15)),
+                      gap,
+                      ElevatedButton.icon(
+                          onPressed: add,
+                          icon: const Icon(Icons.person_add_alt_1),
+                          label: const Text('Add worker'))
+                    ]))
+              else ...[
+                LayoutBuilder(builder: (_, constraints) {
+                  final columns = constraints.maxWidth < 320 ||
+                          MediaQuery.textScalerOf(context).scale(14) > 18
+                      ? 2
+                      : 4;
+                  final buttons = [
+                    _shortcut(
+                        'Attendance',
+                        Icons.fact_check_outlined,
+                        0,
+                        () => Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                                builder: (_) => const TeamAttendance()))),
+                    _shortcut('Payment', Icons.account_balance_wallet_outlined,
+                        1, choosePayment),
+                    _shortcut(
+                        'Add worker', Icons.person_add_alt_1_rounded, 2, add),
+                    _shortcut(
+                        'Reports',
+                        Icons.bar_chart_rounded,
+                        3,
+                        () => Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                                builder: (_) => const ReportsScreen())))
+                  ];
+                  return Wrap(runSpacing: 16, children: [
+                    for (final button in buttons)
+                      SizedBox(
+                          width: constraints.maxWidth / columns, child: button)
+                  ]);
+                }),
+                const SizedBox(height: 22),
+                Panel(
+                    child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                      Wrap(
+                          alignment: WrapAlignment.spaceBetween,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: 6,
+                          children: [
+                            Text("Today’s attendance",
+                                style: face(17, weight: FontWeight.w700)),
+                            if (workers.length > done)
+                              TextButton(
+                                  onPressed: () =>
+                                      _markHolidayForAll(context, ref, workers),
+                                  child: const Text('Mark holiday')),
+                          ]),
+                      Text('$done of ${workers.length} marked', style: note()),
+                      gap,
+                      ClipRRect(
+                          borderRadius: BorderRadius.circular(8),
+                          child: Row(children: [
+                            for (final part in [
+                              (present, teal),
+                              (half, const Color(0xffefaf52)),
+                              (absent, const Color(0xffdf7667)),
+                              (workers.length - done, line)
+                            ])
+                              if (part.$1 > 0)
+                                Expanded(
+                                    flex: part.$1,
+                                    child:
+                                        Container(color: part.$2, height: 7)),
+                            if (workers.isEmpty)
+                              Expanded(child: Container(color: line, height: 7))
+                          ])),
+                      gap,
+                      Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            _key('Present', present, teal),
+                            _key('Half day', half, const Color(0xffe69d30)),
+                            _key('Absent', absent, const Color(0xffd66c60))
+                          ])
+                    ])),
+                Section('Your team',
+                    action: TextButton(
+                        onPressed: onWorkers ??
+                            () => Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                    builder: (_) => const WorkerListScreen())),
+                        child: const Text('View all'))),
                 FlowGroup([
                   for (final w in workers.take(5))
                     _teamRow(
@@ -217,6 +258,7 @@ class OwnerDashboard extends ConsumerWidget {
                             .balance,
                         () => open(w))
                 ])
+              ]
             ]));
   }
 
@@ -231,7 +273,8 @@ class OwnerDashboard extends ConsumerWidget {
                 children: [TextSpan(text: '$n', style: face(13))])))
       ]));
   Widget _shortcut(String text, IconData icon, int tone, VoidCallback onTap) =>
-      Expanded(
+      Semantics(
+          button: true,
           child: InkWell(
               onTap: onTap,
               borderRadius: BorderRadius.circular(18),
@@ -240,7 +283,7 @@ class OwnerDashboard extends ConsumerWidget {
                 const SizedBox(height: 8),
                 FittedBox(
                     fit: BoxFit.scaleDown,
-                    child: Text(text, style: face(13, weight: FontWeight.w500)))
+                    child: Text(text, style: face(14, weight: FontWeight.w600)))
               ])));
   Widget _teamRow(Worker w, double balance, VoidCallback open) => FlowRow(
       leading: FaceTile(w.name),

@@ -54,9 +54,7 @@ class _WorkerDetailScreenState extends ConsumerState<WorkerDetailScreen>
         length: 2,
         initialIndex: widget.action == WorkerAction.payment ? 1 : 0,
         vsync: this);
-    _tabController.addListener(() {
-      setState(() {}); // Update FAB when tab changes
-    });
+
     _selectedDay = _focusedDay;
   }
 
@@ -107,10 +105,12 @@ class _WorkerDetailScreenState extends ConsumerState<WorkerDetailScreen>
           IconButton(
             onPressed: () =>
                 _shareWorkerDetails(attendanceAsync.value, paymentsAsync.value),
+            tooltip: 'Share worker statement',
             icon: const Icon(Icons.share_outlined),
           ),
           IconButton(
             onPressed: () => _showEditWorkerDialog(context),
+            tooltip: 'Edit worker',
             icon: const Icon(Icons.edit_outlined),
           ),
         ],
@@ -139,24 +139,57 @@ class _WorkerDetailScreenState extends ConsumerState<WorkerDetailScreen>
           ),
         ],
       ),
-      floatingActionButton: _tabController.index == 0
-          ? FloatingActionButton.extended(
-              onPressed: () {
-                HapticFeedback.mediumImpact();
-                if (!_marking) _showMarkAttendanceDialog(context);
-              },
-              label: Text(
-                  '${attendanceAsync.value?.any((a) => isSameDay(a.date, _selectedDay)) == true ? "Edit" : "Mark"} ${DateFormat("d MMM").format(_selectedDay!)}'),
-              icon: const Icon(Icons.check),
-            )
-          : FloatingActionButton.extended(
-              onPressed: () {
-                HapticFeedback.mediumImpact();
-                _showAddPaymentDialog(context);
-              },
-              label: const Text('Add Payment'),
-              icon: const Icon(Icons.add),
-            ),
+      bottomNavigationBar: Material(
+          color: Colors.white,
+          child: SafeArea(
+              top: false,
+              child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+                  child: LayoutBuilder(builder: (_, constraints) {
+                    final marked = attendanceAsync.value
+                            ?.any((a) => isSameDay(a.date, _selectedDay)) ==
+                        true;
+                    final actions = [
+                      ElevatedButton(
+                          onPressed: attendanceAsync.hasValue &&
+                                  !projectsAsync.isLoading
+                              ? () {
+                                  HapticFeedback.mediumImpact();
+                                  if (!_marking) {
+                                    _showMarkAttendanceDialog(context);
+                                  }
+                                }
+                              : null,
+                          child: Text(
+                              '${marked ? "Edit" : "Mark"} ${DateFormat("d MMM").format(_selectedDay!)}',
+                              textAlign: TextAlign.center)),
+                      OutlinedButton(
+                          onPressed: projectsAsync.isLoading
+                              ? null
+                              : () {
+                                  HapticFeedback.mediumImpact();
+                                  _showAddPaymentDialog(context);
+                                },
+                          child: const Text('Record payment',
+                              textAlign: TextAlign.center))
+                    ];
+                    if (constraints.maxWidth < 310 ||
+                        MediaQuery.textScalerOf(context).scale(14) > 18) {
+                      return Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            actions.first,
+                            const SizedBox(height: 8),
+                            actions.last
+                          ]);
+                    }
+                    return Row(children: [
+                      Expanded(child: actions.first),
+                      const SizedBox(width: 10),
+                      Expanded(child: actions.last)
+                    ]);
+                  })))),
     );
   }
 
@@ -235,7 +268,7 @@ class _WorkerDetailScreenState extends ConsumerState<WorkerDetailScreen>
 
           final review = attendanceList.where((a) => a.needsReview).toList();
           return SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 100),
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
               child: Panel(
                   padding: const EdgeInsets.symmetric(horizontal: 8),
                   child: Column(children: [
@@ -316,7 +349,7 @@ class _WorkerDetailScreenState extends ConsumerState<WorkerDetailScreen>
                     'Use the button below to record a payment.'));
           }
           return ListView.builder(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 110),
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
               itemCount: sortedPayments.length,
               itemBuilder: (context, index) {
                 final payment = sortedPayments[index];
@@ -396,8 +429,8 @@ class _WorkerDetailScreenState extends ConsumerState<WorkerDetailScreen>
       context: context,
       builder: (context, setState) => AlertDialog(
         scrollable: true,
-        title:
-            Text('Attendance · ${DateFormat("d MMM y").format(_selectedDay!)}'),
+        title: Text(
+            '${_worker.name} · ${DateFormat("d MMM y").format(_selectedDay!)}'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -505,7 +538,7 @@ class _WorkerDetailScreenState extends ConsumerState<WorkerDetailScreen>
     showStatefulDialog(
       context: context,
       builder: (context, setState) => AlertDialog(
-        title: const Text('Record payment'),
+        title: Text('Payment to ${_worker.name}'),
         content: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,

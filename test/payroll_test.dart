@@ -91,6 +91,25 @@ void main() {
     expect(attendanceId('w', DateTime(2026, 1, 11)),
         isNot(attendanceId('w', DateTime(2026, 11, 1))));
   });
+  test('Team attendance saves chosen wages and preserves previous entries',
+      () async {
+    await service.addWorker(other);
+    final choices = {
+      'w': AttendanceStatus.halfDay,
+      'o': AttendanceStatus.present
+    };
+    expect(await service.markUnrecorded([worker, other], date, choices), 2);
+    expect(
+        await service.markUnrecorded(
+            [worker, other], date, {'w': AttendanceStatus.absent}),
+        0);
+    final saved = (await service.getAttendanceForWorker('w').first).single;
+    expect(saved.calculatedWage, 500);
+    expect(saved.projectId, 'site');
+    expect(
+        (await service.getAttendanceForWorker('o').first).single.calculatedWage,
+        800);
+  });
   test('holiday only fills gaps and can be retried', () async {
     await service.addWorker(other);
     await service.markAttendance(day('a', 1000));

@@ -99,7 +99,12 @@ class FirebaseService {
     await _firestore.collection('attendance').doc(id).set(data);
   }
 
-  Future<int> markHoliday(List<Worker> workers, DateTime day) async {
+  Future<int> markHoliday(List<Worker> workers, DateTime day) => markUnrecorded(
+      workers, day, {for (final w in workers) w.id: AttendanceStatus.absent});
+
+  // Preserve old UUID records as well as concurrent writes from another device.
+  Future<int> markUnrecorded(List<Worker> workers, DateTime day,
+      Map<String, AttendanceStatus> choices) async {
     final owner = _owner;
     final collection = _firestore.collection('attendance');
     final rows = await collection
@@ -111,7 +116,10 @@ class FirebaseService {
         .map((a) => a.workerId)
         .toSet();
     final unmarked = workers
-        .where((w) => w.businessId == owner && !recorded.contains(w.id))
+        .where((w) =>
+            w.businessId == owner &&
+            choices.containsKey(w.id) &&
+            !recorded.contains(w.id))
         .toList();
     if (unmarked.length > 450) {
       throw StateError('Too many workers for one update. Mark individually.');
@@ -121,12 +129,17 @@ class FirebaseService {
       for (final worker in unmarked) {
         final id = attendanceId(worker.id, day);
         if (!(await tx.get(collection.doc(id))).exists) {
+          final status = choices[worker.id]!;
           missing.add(Attendance(
               id: id,
               workerId: worker.id,
               date: dayOf(day),
-              status: AttendanceStatus.absent,
-              calculatedWage: 0,
+              status: status,
+              calculatedWage: switch (status) {
+                AttendanceStatus.present => worker.wageRate,
+                AttendanceStatus.halfDay => worker.wageRate / 2,
+                AttendanceStatus.absent => 0,
+              },
               businessId: owner,
               projectId: worker.projectId));
         }
