@@ -1,3 +1,6 @@
+import 'package:wageflow/core/site_costs.dart';
+import 'package:wageflow/models/material_expense.dart';
+import 'package:wageflow/models/project.dart';
 import 'dart:io';
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:hive/hive.dart';
@@ -70,6 +73,95 @@ void main() {
     service = FirebaseService(store: db, auth: auth);
     await service.addWorker(worker);
   });
+  Project site(String id, {double? contract = 10000}) => Project(
+      id: id,
+      name: id,
+      location: 'Kochi',
+      businessId: 'business',
+      createdAt: date,
+      contractAmount: contract);
+  MaterialExpense purchase(
+          {String id = 'x',
+          String project = 'site',
+          int amount = 125075,
+          int revision = 0}) =>
+      MaterialExpense(
+          id: id,
+          projectId: project,
+          item: 'Cement',
+          amountPaise: amount,
+          date: date,
+          note: '10 bags',
+          revision: revision);
+  test('Site cost uses only assigned labour and materials, preserving paise',
+      () {
+    final ledger = SiteCosts.byProject([day('w', 1000)],
+        [purchase(), purchase(id: 'y', project: 'second', amount: 800000)]);
+    expect(ledger['site']!.profit(site('site')), 7749.25);
+    expect(ledger['second']!.total, 8000);
+    expect(ledger['second']!.profit(site('second', contract: 7000)), -1000);
+    expect(ledger['second']!.profit(site('second', contract: 8000)), 0);
+    expect(ledger['second']!.profit(site('second', contract: null)), isNull);
+  });
+  test('Expenses persist by owner, prevent stale edits and support deletion',
+      () async {
+    await service.addProject(site('site'));
+    await service.addProject(site('other'));
+    await db
+        .collection('material_expenses')
+        .doc('foreign')
+        .collection('items')
+        .doc('y')
+        .set(purchase().toMap());
+    await service.saveMaterialExpense(purchase());
+    final stored = (await service.getMaterialExpenses().first).single;
+    expect([
+      stored.projectId,
+      stored.amount,
+      stored.note,
+      stored.date,
+      stored.revision
+    ], [
+      'site',
+      1250.75,
+      '10 bags',
+      date,
+      1
+    ]);
+    await expectLater(service.deleteProject('site'), throwsStateError);
+    await expectLater(
+        service.saveMaterialExpense(purchase(project: 'other', revision: 1)),
+        throwsStateError);
+    await service.saveMaterialExpense(purchase(amount: 100, revision: 1));
+    await expectLater(
+        service.saveMaterialExpense(purchase(amount: 200, revision: 1)),
+        throwsStateError);
+    await expectLater(service.deleteMaterialExpense(stored), throwsStateError);
+    final current = (await service.getMaterialExpenses().first).single;
+    expect(current.amount, 1);
+    await service.deleteMaterialExpense(current);
+    expect(await service.getMaterialExpenses().first, isEmpty);
+  });
+  test('Reject invalid costs and wrong-owner site updates', () async {
+    await service.addProject(site('site', contract: null));
+    await service.updateContract('site', 1234.25);
+    expect((await service.getProjects().first).single.contractAmount, 1234.25);
+    await db
+        .collection('projects')
+        .doc('not-mine')
+        .set({'businessId': 'foreign'});
+    await expectLater(
+        service.saveMaterialExpense(purchase(project: 'not-mine')),
+        throwsStateError);
+    await expectLater(
+        service.updateContract('not-mine', 1000), throwsStateError);
+    await expectLater(
+        service.saveMaterialExpense(purchase(amount: -1)), throwsArgumentError);
+    await expectLater(
+        service.saveMaterialExpense(purchase(amount: 0)), throwsArgumentError);
+    expect(await service.getMaterialExpenses().first, isEmpty);
+  });
+
   test('full day then half day replaces the wage and keeps the site', () async {
     await service.markAttendance(day('a', 1000));
     await service.markAttendance(day('b', 500, when: DateTime.utc(2026, 1, 1)));
@@ -260,7 +352,26 @@ void main() {
           .collection('workers')
           .doc('unrelated')
           .set({'businessId': 'other'});
+      final expenses = db.collection('material_expenses');
+      await expenses
+          .doc('business')
+          .collection('items')
+          .doc('own')
+          .set(purchase().toMap());
+      await expenses
+          .doc('other')
+          .collection('items')
+          .doc('other')
+          .set(purchase().toMap());
       await AuthService(store: db, auth: auth).deleteAccount();
+      expect(
+          (await expenses.doc('business').collection('items').doc('own').get())
+              .exists,
+          role == 'worker');
+      expect(
+          (await expenses.doc('other').collection('items').doc('other').get())
+              .exists,
+          isTrue);
       expect(auth.currentUser.deleted, isTrue);
       expect(
           (await db.collection('users').doc('business').get()).exists, isFalse);

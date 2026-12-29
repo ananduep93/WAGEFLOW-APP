@@ -26,7 +26,7 @@ class PrivacyPolicyScreen extends StatelessWidget {
                     '• Business owner name and email address.\n'
                     '• Worker names, phone numbers, and daily wage rates.\n'
                     '• Attendance records and payment history.\n'
-                    '• Project and site details.'),
+                    '• Project details, material purchases, costs and optional notes.'),
             _buildSection(
                 '3. How We Use Your Information',
                 'The information we collect is used solely for the purpose of construction management, including:\n'

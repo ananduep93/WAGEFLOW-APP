@@ -1,3 +1,5 @@
+import '../../models/material_expense.dart';
+import '../site_costs.dart';
 import '../../features/auth/auth_provider.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../services/firebase_service.dart';
@@ -73,4 +75,19 @@ final pendingAdvanceRequestsCountProvider = Provider.autoDispose<int>((ref) {
         requests.where((r) => r.status == AdvanceStatus.pending).length,
     orElse: () => 0,
   );
+});
+
+final materialExpensesProvider =
+    StreamProvider.autoDispose<List<MaterialExpense>>(
+        (ref) => ref.watch(firebaseServiceProvider).getMaterialExpenses());
+
+final siteCostsProvider =
+    Provider.autoDispose<AsyncValue<Map<String, SiteCosts>>>((ref) {
+  final attendance = ref.watch(allAttendanceStreamProvider);
+  final expenses = ref.watch(materialExpensesProvider);
+  return attendance.when(
+      loading: () => const AsyncLoading(),
+      error: (e, st) => AsyncError(e, st),
+      data: (days) =>
+          expenses.whenData((items) => SiteCosts.byProject(days, items)));
 });

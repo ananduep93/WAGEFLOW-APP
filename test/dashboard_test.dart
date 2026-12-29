@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'package:wageflow/models/material_expense.dart';
 import 'package:flutter/material.dart';
 import 'package:wageflow/core/theme/app_theme.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -22,6 +24,26 @@ class MemoryService extends Fake implements FirebaseService {
       Map<String, AttendanceStatus> choices) async {
     batch = choices;
     return choices.length;
+  }
+
+  final changes = StreamController<List<MaterialExpense>>.broadcast();
+  final materials = <String, MaterialExpense>{};
+  @override
+  Stream<List<MaterialExpense>> getMaterialExpenses() async* {
+    yield materials.values.toList();
+    yield* changes.stream;
+  }
+
+  @override
+  Future<void> saveMaterialExpense(MaterialExpense expense) async {
+    materials[expense.id] = expense;
+    changes.add(materials.values.toList());
+  }
+
+  @override
+  Future<void> deleteMaterialExpense(MaterialExpense expense) async {
+    materials.remove(expense.id);
+    changes.add(materials.values.toList());
   }
 
   Worker? updated;
@@ -75,6 +97,7 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
       final service = MemoryService();
+      addTearDown(service.changes.close);
       final now = DateTime.now();
       final workers = [
         for (final name in ['Ravi', 'Nisha', 'Arun'])
@@ -246,6 +269,29 @@ void main() {
         expect(service.site!.name, 'Warehouse');
         expect(service.site!.contractAmount, 300000);
         await tap('Kochi Villa');
+        expect(find.text(money(241000)), findsOneWidget);
+        await tap('Add expense');
+        final fields = find.byType(TextFormField);
+        await tester.enterText(fields.at(0), 'Cement');
+        await tester.enterText(fields.at(1), '-10');
+        await tap('Save expense');
+        expect(service.materials, isEmpty);
+        await tester.enterText(fields.at(1), '3500.50');
+        await tester.enterText(fields.at(2), '10 bags');
+        await tap('Save expense');
+        expect(service.materials.values.single.projectId, 'p');
+        expect(find.text(money(237499.5)), findsOneWidget);
+        await tester.ensureVisible(find.text('Cement'));
+        await tap('Cement');
+        await tester.enterText(fields.at(1), '250000');
+        await tap('Save changes');
+        expect(service.materials.length, 1);
+        expect(find.text('Estimated loss'), findsOneWidget);
+        await tap('Cement');
+        await tester.tap(find.byTooltip('Delete expense'));
+        await tester.pumpAndSettle();
+        await tap('Delete');
+        expect(service.materials, isEmpty);
         expect(find.text(money(241000)), findsOneWidget);
         await tester.pageBack();
         await tester.pumpAndSettle();

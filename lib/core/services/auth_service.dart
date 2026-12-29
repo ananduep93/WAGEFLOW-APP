@@ -118,17 +118,23 @@ class AuthService {
       throw StateError('Profile unavailable. Retry when online.');
     }
     if (snapshot.data()?['role'] == 'owner') {
-      for (final name in [
-        'advance_requests',
-        'payments',
-        'attendance',
-        'projects',
-        'workers'
-      ]) {
-        final query = _firestore
-            .collection(name)
-            .where('businessId', isEqualTo: uid)
-            .limit(400);
+      final expenses = _firestore
+          .collection('material_expenses')
+          .doc(uid)
+          .collection('items');
+      final queries = <Query<Map<String, dynamic>>>[
+        expenses,
+        for (final name in [
+          'advance_requests',
+          'payments',
+          'attendance',
+          'projects',
+          'workers'
+        ])
+          _firestore.collection(name).where('businessId', isEqualTo: uid),
+      ];
+      for (final records in queries) {
+        final query = records.limit(400);
         while (true) {
           final docs =
               (await query.get(const GetOptions(source: Source.server))).docs;

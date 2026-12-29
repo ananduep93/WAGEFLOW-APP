@@ -1,0 +1,33 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Preserve the existing access policy for legacy collections only.
+    // This remains public until the separate owner / worker migration.
+    match /{collection}/{document=**} {
+      allow read, write: if collection != 'material_expenses';
+    }
+
+    match /material_expenses/{owner}/items/{id} {
+      function isOwner() {
+        return request.auth != null && request.auth.uid == owner
+          && get(/databases/$(database)/documents/users/$(owner)).data.role == 'owner';
+      }
+      function validExpense() {
+        let data = request.resource.data;
+        return data.keys().hasOnly(['projectId','item','note','amountPaise','date','revision'])
+          && data.projectId is string && data.projectId.matches('[^/]+')
+          && data.item is string && data.item.size() > 0 && data.item.size() <= 80
+          && data.note is string && data.note.size() <= 200
+          && data.date is string && data.date.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')
+          && data.amountPaise is int && data.amountPaise > 0 && data.amountPaise <= 99999999999999
+          && data.revision is int
+          && get(/databases/$(database)/documents/projects/$(data.projectId)).data.businessId == owner;
+      }
+      allow read, delete: if isOwner();
+      allow create: if isOwner() && validExpense() && request.resource.data.revision == 1;
+      allow update: if isOwner() && validExpense()
+        && request.resource.data.projectId == resource.data.projectId
+        && request.resource.data.revision == resource.data.revision + 1;
+    }
+  }
+}

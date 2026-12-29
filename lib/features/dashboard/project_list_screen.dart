@@ -1,3 +1,4 @@
+import '../../core/site_costs.dart';
 import '../../core/theme/flow_ui.dart';
 import '../../core/payroll.dart';
 import 'package:flutter/material.dart';
@@ -22,6 +23,7 @@ class _ProjectListScreenState extends ConsumerState<ProjectListScreen> {
   @override
   Widget build(BuildContext context) {
     final data = ref.watch(projectsStreamProvider);
+    final costs = ref.watch(siteCostsProvider);
     final team = ref.watch(workersStreamProvider).value;
     return Scaffold(
         body: data.when(
@@ -70,6 +72,8 @@ class _ProjectListScreenState extends ConsumerState<ProjectListScreen> {
                               'Try a different search.');
                     }
                     final w = visible[i - 1];
+                    final totals = costs.value?[w.id] ?? const SiteCosts();
+                    final profit = totals.profit(w);
                     return Padding(
                         padding: const EdgeInsets.only(bottom: 12),
                         child: Panel(
@@ -117,7 +121,32 @@ class _ProjectListScreenState extends ConsumerState<ProjectListScreen> {
                                             : '${money(w.contractAmount!)} contract',
                                         style: face(14, color: teal),
                                         textAlign: TextAlign.right))
-                              ])
+                              ]),
+                              const SizedBox(height: 12),
+                              if (costs.hasError)
+                                Text('Costs unavailable', style: note(13, rose))
+                              else if (!costs.hasValue)
+                                const LinearProgressIndicator()
+                              else
+                                Wrap(
+                                    spacing: 10,
+                                    runSpacing: 8,
+                                    alignment: WrapAlignment.spaceBetween,
+                                    children: [
+                                      Flag(
+                                          'Materials ${money(totals.materials)}',
+                                          color: tones[1]),
+                                      Flag(
+                                          profit == null
+                                              ? 'Costs ${money(totals.total)}'
+                                              : 'Est. ${profit < 0 ? "loss" : "profit"} ${money(profit.abs())}',
+                                          color: profit != null && profit < 0
+                                              ? rose
+                                              : teal),
+                                      if (totals.needsReview)
+                                        const Flag('Review attendance',
+                                            color: amber)
+                                    ])
                             ])));
                   });
             }));

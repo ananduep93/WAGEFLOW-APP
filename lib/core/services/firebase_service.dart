@@ -1,3 +1,4 @@
+import '../../models/material_expense.dart';
 import '../payroll.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -326,8 +327,86 @@ class FirebaseService {
     await _firestore.collection('projects').doc(project.id).set(data);
   }
 
+  CollectionReference<Map<String, dynamic>> _materials(String uid) =>
+      _firestore.collection('material_expenses').doc(uid).collection('items');
+
+  Stream<List<MaterialExpense>> getMaterialExpenses() {
+    if (_uid == null) return Stream.value([]);
+    return _materials(_owner).snapshots().map((snapshot) => snapshot.docs
+        .map((d) => MaterialExpense.fromMap(d.id, d.data()))
+        .toList()
+      ..sort((a, b) {
+        final order = b.date.compareTo(a.date);
+        return order != 0 ? order : a.item.compareTo(b.item);
+      }));
+  }
+
+  Future<void> _checkSite(Transaction tx, String id, String owner) async {
+    final project = await tx.get(_firestore.collection('projects').doc(id));
+    if (project.data()?['businessId'] != owner) {
+      throw StateError('Site unavailable.');
+    }
+  }
+
+  Future<void> updateContract(String siteId, double amount) async {
+    if (!amount.isFinite || amount <= 0) {
+      throw ArgumentError('Invalid contract');
+    }
+    final owner = _owner;
+    await _firestore.runTransaction((tx) async {
+      await _checkSite(tx, siteId, owner);
+      tx.update(_firestore.collection('projects').doc(siteId),
+          {'contractAmount': amount});
+    });
+  }
+
+  Future<void> saveMaterialExpense(MaterialExpense entry) =>
+      _changeExpense(entry, remove: false);
+  Future<void> deleteMaterialExpense(MaterialExpense entry) =>
+      _changeExpense(entry, remove: true);
+
+  Future<void> _changeExpense(MaterialExpense entry,
+      {required bool remove}) async {
+    if (entry.item.trim().isEmpty ||
+        entry.item.trim().length > 80 ||
+        entry.note.trim().length > 200 ||
+        entry.amountPaise < 1 ||
+        entry.amountPaise > 99999999999999 ||
+        dayOf(entry.date).isAfter(dayOf(DateTime.now()))) {
+      throw ArgumentError('Invalid expense.');
+    }
+    final owner = _owner;
+    final ref = _materials(owner).doc(entry.id);
+    await _firestore.runTransaction((tx) async {
+      await _checkSite(tx, entry.projectId, owner);
+      final old = (await tx.get(ref)).data();
+      if (old == null
+          ? remove || entry.revision != 0
+          : old['projectId'] != entry.projectId ||
+              old['revision'] != entry.revision) {
+        throw StateError('The expense changed. Reopen it and try again.');
+      }
+      if (remove) {
+        tx.delete(ref);
+      } else {
+        tx.set(ref, {...entry.toMap(), 'revision': entry.revision + 1});
+      }
+    });
+  }
+
   Future<void> deleteProject(String projectId) async {
-    await _firestore.collection('projects').doc(projectId).delete();
+    final owner = _owner;
+    final expenses = await _materials(owner)
+        .where('projectId', isEqualTo: projectId)
+        .limit(1)
+        .get(const GetOptions(source: Source.server));
+    if (expenses.docs.isNotEmpty) {
+      throw StateError('Remove material expenses before deleting the site.');
+    }
+    await _firestore.runTransaction((tx) async {
+      await _checkSite(tx, projectId, owner);
+      tx.delete(_firestore.collection('projects').doc(projectId));
+    });
   }
 
   Future<void> updateWorkerRating(String workerId, double rating) async {
