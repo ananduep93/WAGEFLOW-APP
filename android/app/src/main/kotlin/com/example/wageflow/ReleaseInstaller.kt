@@ -99,7 +99,7 @@ class ReleaseInstaller(private val context: Context) {
 class InstallResult : BroadcastReceiver() {
     @Suppress("DEPRECATION")
     override fun onReceive(context: Context, intent: Intent) {
-        when (intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
+        val message = when (intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
             PackageInstaller.STATUS_SUCCESS -> return
             PackageInstaller.STATUS_PENDING_USER_ACTION -> {
                 val prompt = intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)
@@ -107,8 +107,16 @@ class InstallResult : BroadcastReceiver() {
                     context.startActivity(prompt.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                     return
                 }
+                "Open Kooli settings to retry the update."
             }
+            PackageInstaller.STATUS_FAILURE_CONFLICT -> "Update conflict. Check for another WageFlow or Kooli install."
+            PackageInstaller.STATUS_FAILURE_STORAGE -> "Not enough storage. Free up space and retry."
+            PackageInstaller.STATUS_FAILURE_BLOCKED -> "Android blocked this update. Check the security notice."
+            PackageInstaller.STATUS_FAILURE_INCOMPATIBLE -> "This update is incompatible with this phone."
+            PackageInstaller.STATUS_FAILURE_INVALID -> "Invalid update file. Download it again from Kooli settings."
+            PackageInstaller.STATUS_FAILURE_ABORTED -> "Update cancelled. Retry from Kooli settings."
+            else -> "Update not installed. Try again in Kooli settings."
         }
-        Toast.makeText(context, "Update not installed. Try again in Kooli settings.", Toast.LENGTH_LONG).show()
+        Toast.makeText(context, message, Toast.LENGTH_LONG).show()
     }
 }

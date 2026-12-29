@@ -21,6 +21,22 @@ void main() {
     expect(release.digest, 'a' * 64);
     expect(release.size, 1234);
   });
+  test('Updates still select the universal APK alongside a phone download', () {
+    final release = Release.newer({
+      ...valid,
+      'assets': [
+        {
+          'name': 'Kooli-1.10.0-arm64.apk',
+          'state': 'uploaded',
+          'digest': 'sha256:${"b" * 64}',
+          'size': 567
+        },
+        ...valid['assets'] as List,
+      ]
+    }, '1.2.0')!;
+    expect(release.size, 1234);
+    expect(release.digest, 'a' * 64);
+  });
   test('Skip equal, older, draft and preview releases', () {
     for (final installed in ['1.10.0', '1.10.1', '2.0.0']) {
       expect(Release.newer(valid, installed), isNull);

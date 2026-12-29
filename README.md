@@ -2,7 +2,9 @@
 
 Kooli is a Flutter app for tracking daily wages. The existing GitHub repository, Firebase project and Android application ID still use the original WageFlow identifiers.
 
-[Download Kooli 1.2.0 for Android (APK)](https://github.com/ananduep93/WAGEFLOW-APP/releases/download/v1.2.0/Kooli-1.2.0.apk) · [Latest release notes](https://github.com/ananduep93/WAGEFLOW-APP/releases/latest)
+[Download Kooli 1.2.1 for ARM64 phones](https://github.com/ananduep93/WAGEFLOW-APP/releases/download/v1.2.1/Kooli-1.2.1-arm64.apk) · [Universal Android APK](https://github.com/ananduep93/WAGEFLOW-APP/releases/download/v1.2.1/Kooli-1.2.1.apk) · [Latest release notes](https://github.com/ananduep93/WAGEFLOW-APP/releases/latest)
+
+Choose one APK. The smaller ARM64 file is a complete app for phones such as Nothing Phone (3a). If you are unsure which file to use, choose the universal APK. Open the downloaded file from Files → Downloads. Both builds have the same app ID, signing key and version code and receive the same updates.
 
 ## Using Kooli
 
@@ -39,6 +41,6 @@ firebase emulators:exec --only firestore --project demo-kooli "node tool/materia
 
 1. Increase both parts of the version in `pubspec.yaml`, for example `1.1.1+3`. Use the same signing key for every release.
 2. Keep the PKCS12 file with alias `wageflow` in `~/.android/wageflow-signing/release.p12` and the password in `password.txt` alongside it on the trusted build machine. Keep a secure backup outside the repository.
-3. Run checks and build the universal APK with `flutter build apk --release`. Verify the signature with Android SDK `apksigner` and check the version code.
-4. Publish a stable release on the existing public repository with the exact tag `vX.Y.Z` and the signed asset `Kooli-X.Y.Z.apk`. For example, tag `v1.1.1` uses `Kooli-1.1.1.apk`. GitHub provides the asset SHA-256 digest. Drafts and pre-releases are ignored.
+3. After checks, run `flutter build apk --release --target-platform android-arm64` and save `app-release.apk` as `Kooli-X.Y.Z-arm64.apk`. Then build the universal APK with `flutter build apk --release`. Use `apksigner` and `aapt dump badging` to verify matching certificates and version codes, plus the expected ABIs. Keep both builds on the same version code so future updates can use the universal APK.
+4. Publish a stable release on the existing public repository with the exact tag `vX.Y.Z` and both signed APKs. The updater requires the universal asset `Kooli-X.Y.Z.apk` and its GitHub SHA-256 digest. Drafts and pre-releases are ignored.
 5. Put a direct APK link at the top of the release notes and update the download link in this README. Confirm the public download matches the signed APK and test upgrading a previous signed build.

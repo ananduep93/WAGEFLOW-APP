@@ -31,6 +31,14 @@ android {
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        // A standalone phone APK must keep the universal APK's version code.
+        // Flutter's split-per-ABI builds would add an offset to that code.
+        if (project.findProperty("target-platform") == "android-arm64") {
+            ndk {
+                abiFilters.clear()
+                abiFilters.add("arm64-v8a")
+            }
+        }
     }
 
     val keyDir = file(System.getProperty("user.home") + "/.android/wageflow-signing")
@@ -39,6 +47,8 @@ android {
             storeFile = keyDir.resolve("release.p12")
             storeType = "PKCS12"
             keyAlias = "wageflow"
+            enableV2Signing = true
+            enableV3Signing = true
             val passwordFile = keyDir.resolve("password.txt")
             if (passwordFile.isFile) {
                 storePassword = passwordFile.readText().trim()
